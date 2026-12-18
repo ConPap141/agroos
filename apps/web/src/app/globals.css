@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+/* AgroOS design tokens: agricultural green, white, warm neutrals. */
+@theme {
+  --color-brand-50: #f1f7f1;
+  --color-brand-100: #dcebdc;
+  --color-brand-200: #b9d6ba;
+  --color-brand-300: #8dbb90;
+  --color-brand-400: #5e9a63;
+  --color-brand-500: #3f7d45;
+  --color-brand-600: #2f6536;
+  --color-brand-700: #27512d;
+  --color-brand-800: #213f26;
+  --color-brand-900: #1b3420;
+
+  --color-stone-25: #fcfbf9;
+
+  --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  @apply bg-stone-25 text-stone-900 antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+/* Printing a plant label prints only the label. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 60mm;
+  }
+  /* Full-page documents such as the Digital Field Passport. */
+  .print-area.print-doc {
+    width: 100%;
+    font-size: 10.5pt;
+  }
+  .print-doc section {
+    break-inside: avoid;
+  }
+  @page {
+    margin: 14mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+}

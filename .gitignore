@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.next/
+.expo/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.data/
+# Personal correspondence, not part of the code
+Send_to_Cadastre_via_Gmail.html

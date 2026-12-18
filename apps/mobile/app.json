@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "AgroOS",
+    "slug": "agroos",
+    "scheme": "agroos",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": { "image": "./assets/splash-icon.png", "resizeMode": "contain", "backgroundColor": "#2f6536" },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "gr.agroos.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Η θέση σας χρησιμοποιείται για να δείτε πού βρίσκεστε μέσα στο αγροτεμάχιο και, αργότερα, να καταχωρείτε δέντρα με GPS."
+      }
+    },
+    "android": {
+      "package": "gr.agroos.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#2f6536",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-notifications",
+        { "color": "#2f6536" }
+      ],
+      [
+        "expo-camera",
+        { "cameraPermission": "Η κάμερα χρησιμοποιείται για φωτογραφίες εργασιών και για σάρωση του QR των δέντρων." }
+      ],
+      [
+        "expo-image-picker",
+        { "cameraPermission": "Η κάμερα χρησιμοποιείται για φωτογραφίες εργασιών και για σάρωση του QR των δέντρων.", "photosPermission": false }
+      ],
+      [
+        "expo-location",
+        { "locationWhenInUsePermission": "Η θέση σας χρησιμοποιείται για να δείτε πού βρίσκεστε μέσα στο αγροτεμάχιο και, αργότερα, να καταχωρείτε δέντρα με GPS." }
+      ]
+    ],
+    "experiments": { "typedRoutes": true }
+  }
+}
