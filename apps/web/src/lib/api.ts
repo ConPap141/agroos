@@ -261,6 +261,7 @@ export interface Plant {
   lat: number;
   locationSource: 'gps' | 'map' | 'imported' | 'generated' | 'detected';
   locationAccuracyM: number | null;
+  locationLocked: boolean;
   plantingDate: string | null;
   estimatedAgeYears: number | null;
   healthStatus: HealthStatus;
@@ -292,7 +293,7 @@ export interface PlantGroup {
 export interface PlantFeatureCollection {
   type: 'FeatureCollection';
   truncated: boolean;
-  features: { type: 'Feature'; id: string; properties: { id: string; code: string; health: HealthStatus; parcelId: string }; geometry: { type: 'Point'; coordinates: number[] } }[];
+  features: { type: 'Feature'; id: string; properties: { id: string; code: string; health: HealthStatus; parcelId: string; locked?: boolean }; geometry: { type: 'Point'; coordinates: number[] } }[];
 }
 
 export type PassportSection = 'location' | 'cadastre' | 'notes' | 'crops' | 'trees' | 'tree_positions' | 'timeline' | 'activities' | 'production' | 'costs' | 'documents';

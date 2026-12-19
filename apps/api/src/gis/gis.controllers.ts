@@ -131,6 +131,12 @@ export class ParcelsController {
     return this.parcels.update(actor, tenant, parcelId, body);
   }
 
+  @Delete(':parcelId')
+  @RequirePermission('parcel:write')
+  remove(@CurrentActor() actor: Actor, @Tenant() tenant: TenantContext, @Param('parcelId', ParseUUIDPipe) parcelId: string) {
+    return this.parcels.remove(actor, tenant, parcelId);
+  }
+
   @Get(':parcelId/boundary-versions')
   @RequirePermission('parcel:read')
   versions(@CurrentUser() user: AuthUser, @Tenant() tenant: TenantContext, @Param('parcelId', ParseUUIDPipe) parcelId: string) {

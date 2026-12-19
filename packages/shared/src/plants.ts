@@ -69,11 +69,17 @@ export const UpdatePlantSchema = z
     plantingDate: isoDate.nullable().optional(),
     estimatedAgeYears: z.number().int().min(0).max(3000).nullable().optional(),
     notes: z.string().trim().max(5000).nullable().optional(),
+    /** A locked tree cannot be moved until it is unlocked. */
+    locationLocked: z.boolean().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, 'At least one field is required')
   .refine((v) => (v.lon === undefined) === (v.lat === undefined), 'lon and lat go together');
 export type UpdatePlantInput = z.infer<typeof UpdatePlantSchema>;
+
+/** Lock or unlock the position of every active tree on a parcel. */
+export const LockPlantsSchema = z.object({ locked: z.boolean() }).strict();
+export type LockPlantsInput = z.infer<typeof LockPlantsSchema>;
 
 export const HealthCheckSchema = z
   .object({

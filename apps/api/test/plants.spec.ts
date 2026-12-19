@@ -160,6 +160,41 @@ describe('Tree and plant registry', () => {
     expect(d.body.events[0]).toMatchObject({ type: 'moved', data: { from: [firstPlant.lon, firstPlant.lat] } });
   });
 
+  it('refuses to move a locked tree until it is unlocked, and records the lock', async () => {
+    const url = `${P()}/plants/${firstPlant.id}`;
+    const to = { lon: center.lon + 0.0001, lat: center.lat + 0.0001 };
+    const locked = await t.http.patch(url).set(auth(owner)).send({ locationLocked: true }).expect(200);
+    expect(locked.body.locationLocked).toBe(true);
+    const refused = await t.http.patch(url).set(auth(owner)).send(to).expect(409);
+    expect(refused.body.code).toBe('plant_locked');
+    // Other details can still change while locked.
+    await t.http.patch(url).set(auth(owner)).send({ notes: 'Κλειδωμένο' }).expect(200);
+    // Unlocking and moving in one request is allowed.
+    const moved = await t.http.patch(url).set(auth(owner)).send({ ...to, locationLocked: false }).expect(200);
+    expect(moved.body.locationLocked).toBe(false);
+    expect(moved.body.lon).toBeCloseTo(to.lon, 6);
+
+    const all = await t.http.post(`${P()}/parcels/${parcelId}/plants/lock`).set(auth(owner)).send({ locked: true }).expect(200);
+    expect(all.body.count).toBeGreaterThan(0);
+    const again = await t.http.post(`${P()}/parcels/${parcelId}/plants/lock`).set(auth(owner)).send({ locked: true }).expect(200);
+    expect(again.body.count).toBe(0);
+    const map = await t.http.get(`${P()}/plants/geojson?parcelId=${parcelId}`).set(auth(owner)).expect(200);
+    expect(map.body.features.every((f: any) => f.properties.locked === true)).toBe(true);
+    await t.http.patch(url).set(auth(owner)).send(to).expect(409);
+    const d = await t.http.get(url).set(auth(owner)).expect(200);
+    expect(d.body.events[0]).toMatchObject({ type: 'updated', data: { fields: ['locationLocked'], locationLocked: true } });
+
+    await t.http.post(`${P()}/parcels/${parcelId}/plants/lock`).set(auth(owner)).send({ locked: false }).expect(200);
+  });
+
+  it('never deletes a parcel that has trees on it', async () => {
+    const r = await t.http.delete(`${P()}/parcels/${parcelId}`).set(auth(owner)).expect(409);
+    expect(r.body.code).toBe('parcel_not_empty');
+    await t.http.get(`${P()}/parcels/${parcelId}`).set(auth(owner)).expect(200);
+    const d = await t.http.get(`${P()}/plants/${firstPlant.id}`).set(auth(owner)).expect(200);
+    expect(d.body.status).toBe('active');
+  });
+
   it('groups trees', async () => {
     const list = await t.http.get(`${P()}/plants?parcelId=${parcelId}&limit=3`).set(auth(owner)).expect(200);
     const ids = list.body.items.map((p: any) => p.id);
@@ -222,8 +257,15 @@ describe('Tree and plant registry', () => {
     const t1 = Date.now();
     const whole = await t.http.get(`${P()}/plants/geojson?parcelId=${bigParcel}`).set(auth(owner)).expect(200);
     const mapMs = Date.now() - t1;
-    expect(whole.body.features).toHaveLength(5000);
-    expect(whole.body.truncated).toBe(true);
+    // A parcel's own map gets every tree, not the first 5,000.
+    expect(whole.body.features).toHaveLength(res.body.count);
+    expect(whole.body.truncated).toBe(false);
+    const all = await t.http.get(`${P()}/plants/geojson?bbox=${LON + 0.04},${LAT - 0.01},${LON + 0.07},${LAT + 0.02}`).set(auth(owner)).expect(200);
+    expect(all.body.features).toHaveLength(5000);
+    expect(all.body.truncated).toBe(true);
+    // Capped results are stable: the same trees every time, in code order.
+    const again = await t.http.get(`${P()}/plants/geojson?bbox=${LON + 0.04},${LAT - 0.01},${LON + 0.07},${LAT + 0.02}`).set(auth(owner)).expect(200);
+    expect(again.body.features.map((f: any) => f.id)).toEqual(all.body.features.map((f: any) => f.id));
 
     const t2 = Date.now();
     const corner = `${LON + 0.05},${LAT},${LON + 0.05 + big.dLon / 10},${LAT + big.dLat / 10}`;
@@ -238,5 +280,6 @@ describe('Tree and plant registry', () => {
     console.log(`19k trees: create ${createMs} ms, full-parcel map ${mapMs} ms, viewport ${viewMs} ms`);
     expect(createMs).toBeLessThan(30000);
     expect(viewMs).toBeLessThan(2000);
+    expect(mapMs).toBeLessThan(5000);
   }, 60000);
 });

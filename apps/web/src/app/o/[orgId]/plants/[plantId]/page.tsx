@@ -128,6 +128,10 @@ export default function PlantPage({ params }: { params: Promise<{ plantId: strin
     act(() => api(base, { method: 'PATCH', body: { lon, lat, source: 'map' } }), t('common.saved'));
   }
 
+  function setLocked(locked: boolean) {
+    act(() => api(base, { method: 'PATCH', body: { locationLocked: locked } }), t(locked ? 'plant.lockedDone' : 'plant.unlockedDone'));
+  }
+
   function remove(e: FormEvent) {
     e.preventDefault();
     act(() => api(`${base}/remove`, { method: 'POST', body: { removedOn: removeDate, dead, ...(removeReason.trim() ? { reason: removeReason.trim() } : {}) } })).then(() =>
@@ -192,9 +196,15 @@ export default function PlantPage({ params }: { params: Promise<{ plantId: strin
                     </Button>
                   </span>
                 ) : (
-                  <Button variant="secondary" onClick={() => setMode('pick')}>
-                    {t('plant.move')}
-                  </Button>
+                  <span className="flex flex-wrap items-center gap-2">
+                    {plant.locationLocked && <span className="text-stone-500">🔒 {t('plant.lockedLabel')}</span>}
+                    <Button variant="secondary" onClick={() => setMode('pick')} disabled={plant.locationLocked}>
+                      {t('plant.move')}
+                    </Button>
+                    <Button variant="ghost" onClick={() => setLocked(!plant.locationLocked)} disabled={busy}>
+                      {plant.locationLocked ? t('plant.unlock') : t('plant.lock')}
+                    </Button>
+                  </span>
                 ))}
             </div>
           </Card>
