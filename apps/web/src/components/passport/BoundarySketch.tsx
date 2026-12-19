@@ -49,8 +49,8 @@ export function BoundarySketch({
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Parcel outline">
-      <rect x="0" y="0" width={W} height={H} fill="#fafaf9" stroke="#e7e5e4" />
-      <path d={path} fill="#dcfce7" fillRule="evenodd" stroke="#166534" strokeWidth="1.5" />
+      <rect x="0" y="0" width={W} height={H} className="fill-stone-50 stroke-stone-200" />
+      <path d={path} fillRule="evenodd" strokeWidth="1.5" className="fill-brand-100 stroke-brand-700" />
       {pts.map((p, i) => (
         <circle
           key={i}
@@ -60,11 +60,11 @@ export function BoundarySketch({
           fill={HEALTH_COLORS[p.properties.health] ?? HEALTH_COLORS.unknown}
         />
       ))}
-      <g transform={`translate(${W - 30} 40)`} fill="#44403c">
+      <g transform={`translate(${W - 30} 40)`} className="fill-stone-700">
         <path d="M0 -16 L6 4 L0 0 L-6 4 Z" />
         <text y="18" textAnchor="middle" fontSize="11" fontFamily="sans-serif">N</text>
       </g>
-      <g transform={`translate(16 ${H - 18})`} fill="#44403c" fontSize="11" fontFamily="sans-serif">
+      <g transform={`translate(16 ${H - 18})`} className="fill-stone-700" fontSize="11" fontFamily="sans-serif">
         <rect width={barPx} height="4" />
         <text x={barPx + 6} y="5">{label}</text>
       </g>

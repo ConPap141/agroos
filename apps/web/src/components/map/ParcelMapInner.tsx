@@ -9,6 +9,7 @@ import type { ParcelFeatureCollection } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { Basemap, BASEMAPS, GLYPHS, GREECE_BOUNDS } from '@/lib/map';
 import { HEALTH_COLORS } from '@/lib/plants';
+import { useTheme } from '@/lib/theme';
 
 export type MapMode = 'view' | 'draw' | 'edit' | 'measure' | 'pick';
 export type Polygon = { type: 'Polygon'; coordinates: number[][][] };
@@ -57,6 +58,7 @@ const COLORS = { fill: '#5e9a63', line: '#27512d', selected: '#f59e0b', ghost: '
 
 export default function ParcelMapInner(props: ParcelMapProps) {
   const { t } = useI18n();
+  const { theme } = useTheme();
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const drawRef = useRef<TerraDraw | null>(null);
@@ -312,6 +314,29 @@ export default function ParcelMapInner(props: ParcelMapProps) {
     }
   }, [basemap, ready]);
 
+  // Night mode: the street and terrain maps are shown with inverted brightness
+  // (dark roads and land, light labels); the satellite photo is only dimmed a
+  // little so fields stay recognisable.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const night = theme === 'dark';
+    map.setPaintProperty('background', 'background-color', night ? '#1c1a17' : '#e7e5e4');
+    for (const k of Object.keys(BASEMAPS) as Basemap[]) {
+      const id = `base-${k}`;
+      if (k === 'satellite') {
+        map.setPaintProperty(id, 'raster-brightness-max', night ? 0.85 : 1);
+        continue;
+      }
+      map.setPaintProperty(id, 'raster-brightness-min', night ? 0.92 : 0);
+      map.setPaintProperty(id, 'raster-brightness-max', night ? 0.08 : 1);
+      map.setPaintProperty(id, 'raster-saturation', night ? -0.55 : 0);
+      map.setPaintProperty(id, 'raster-contrast', night ? 0.1 : 0);
+      // Inverting brightness also flips colours; turning the hue back keeps parks green and water blue.
+      map.setPaintProperty(id, 'raster-hue-rotate', night ? 180 : 0);
+    }
+  }, [theme, ready]);
+
   // Parcel data.
   useEffect(() => {
     if (!ready) return;
@@ -394,7 +419,7 @@ export default function ParcelMapInner(props: ParcelMapProps) {
             type="button"
             onClick={() => setBasemap(k)}
             aria-pressed={basemap === k}
-            className={`px-3 py-2 ${basemap === k ? 'bg-brand-600 text-white' : 'text-stone-700 hover:bg-stone-50'}`}
+            className={`px-3 py-2 ${basemap === k ? 'bg-brand-600 text-on-accent' : 'text-stone-700 hover:bg-stone-50'}`}
           >
             {labels[k]}
           </button>

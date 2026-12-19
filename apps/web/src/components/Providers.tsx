@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { AuthProvider } from '@/lib/auth';
 import { missingConfig } from '@/lib/config';
 import { I18nProvider, useI18n } from '@/lib/i18n';
+import { ThemeProvider } from '@/lib/theme';
 import { Logo } from './ui';
 
 function MissingConfig({ missing }: { missing: string[] }) {
@@ -28,12 +29,14 @@ export function Providers({ children }: { children: ReactNode }) {
   useEffect(() => setMissing(missingConfig()), []);
 
   return (
-    <I18nProvider>
-      {missing === null ? null : missing.length > 0 ? (
-        <MissingConfig missing={missing} />
-      ) : (
-        <AuthProvider>{children}</AuthProvider>
-      )}
-    </I18nProvider>
+    <ThemeProvider>
+      <I18nProvider>
+        {missing === null ? null : missing.length > 0 ? (
+          <MissingConfig missing={missing} />
+        ) : (
+          <AuthProvider>{children}</AuthProvider>
+        )}
+      </I18nProvider>
+    </ThemeProvider>
   );
 }

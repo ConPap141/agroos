@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { signOut } from '@/lib/auth';
 import { MessageKey, useI18n } from '@/lib/i18n';
 import { useOrg } from '@/lib/org';
-import { LanguageToggle } from './AuthShell';
+import { LanguageToggle, ThemeToggle } from './AuthShell';
 import { Logo } from './ui';
 
 const icons = {
@@ -118,8 +118,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="rounded-full bg-brand-100 px-2 text-xs text-brand-800">{sharedCount}</span>
           </Link>
         )}
-        <div className="px-2">
+        <div className="flex items-center gap-2 px-2">
           <LanguageToggle />
+          <ThemeToggle />
         </div>
         <Link href={`/account?from=${encodeURIComponent(base)}`} className="block rounded-lg px-3 py-2 hover:bg-stone-100">
           <span className="block truncate text-sm font-medium text-stone-900">{me.fullName || me.email}</span>
@@ -143,7 +144,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal>
-          <button className="absolute inset-0 bg-stone-900/30" aria-label="Close" onClick={() => setOpen(false)} />
+          <button className="absolute inset-0 bg-black/40" aria-label="Close" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-72 bg-white shadow-xl">{sidebar}</aside>
         </div>
       )}
