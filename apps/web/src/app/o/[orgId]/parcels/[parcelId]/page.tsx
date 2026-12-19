@@ -270,6 +270,7 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
 
       <div className="space-y-6">
         {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+        {plants?.truncated && <Alert tone="info">{t('plants.mapTruncated', { count: plants.features.length.toLocaleString() })}</Alert>}
 
         <div className="grid items-start gap-6 lg:grid-cols-[1fr_18rem]">
           <Card className="overflow-hidden">

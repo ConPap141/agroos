@@ -249,8 +249,15 @@ describe('Tree and plant registry', () => {
     const t1 = Date.now();
     const whole = await t.http.get(`${P()}/plants/geojson?parcelId=${bigParcel}`).set(auth(owner)).expect(200);
     const mapMs = Date.now() - t1;
-    expect(whole.body.features).toHaveLength(5000);
-    expect(whole.body.truncated).toBe(true);
+    // A parcel's own map gets every tree, not the first 5,000.
+    expect(whole.body.features).toHaveLength(res.body.count);
+    expect(whole.body.truncated).toBe(false);
+    const all = await t.http.get(`${P()}/plants/geojson?bbox=${LON + 0.04},${LAT - 0.01},${LON + 0.07},${LAT + 0.02}`).set(auth(owner)).expect(200);
+    expect(all.body.features).toHaveLength(5000);
+    expect(all.body.truncated).toBe(true);
+    // Capped results are stable: the same trees every time, in code order.
+    const again = await t.http.get(`${P()}/plants/geojson?bbox=${LON + 0.04},${LAT - 0.01},${LON + 0.07},${LAT + 0.02}`).set(auth(owner)).expect(200);
+    expect(again.body.features.map((f: any) => f.id)).toEqual(all.body.features.map((f: any) => f.id));
 
     const t2 = Date.now();
     const corner = `${LON + 0.05},${LAT},${LON + 0.05 + big.dLon / 10},${LAT + big.dLat / 10}`;
@@ -265,5 +272,6 @@ describe('Tree and plant registry', () => {
     console.log(`19k trees: create ${createMs} ms, full-parcel map ${mapMs} ms, viewport ${viewMs} ms`);
     expect(createMs).toBeLessThan(30000);
     expect(viewMs).toBeLessThan(2000);
+    expect(mapMs).toBeLessThan(5000);
   }, 60000);
 });

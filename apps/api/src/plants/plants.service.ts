@@ -25,6 +25,11 @@ type PlantQuery = z.infer<typeof PlantQuerySchema>;
 export const BOUNDARY_TOLERANCE_M = 15;
 /** Map layer cap per request; the client asks again for a smaller area when it is reached. */
 const GEOJSON_LIMIT = 5000;
+/**
+ * One parcel's own map shows every tree, so that a tree that was just moved or edited never
+ * drops out of the layer. This is well above one bulk operation (MAX_BULK_PLANTS).
+ */
+const PARCEL_GEOJSON_LIMIT = 50_000;
 
 export const PLANT_SELECT = `
   SELECT pl.*, ST_X(pl.location) AS lon, ST_Y(pl.location) AS lat,
@@ -76,18 +81,20 @@ export class PlantsService {
   featureCollection(userId: string, tenant: TenantContext, q: PlantQuery) {
     return this.db.tx({ userId, orgId: tenant.orgId }, async (c) => {
       const { where, params } = this.filters(tenant.orgId, q);
-      params.push(GEOJSON_LIMIT + 1);
+      const limit = q.parcelId && !q.bbox ? PARCEL_GEOJSON_LIMIT : GEOJSON_LIMIT;
+      params.push(limit + 1);
       const { rows } = await c.query(
         `SELECT pl.id, pl.code, pl.health_status, pl.parcel_id, pl.location_locked,
                 round(ST_X(pl.location)::numeric, 7) AS lon, round(ST_Y(pl.location)::numeric, 7) AS lat
          FROM plants pl ${q.groupId ? 'JOIN plant_group_members gm ON gm.plant_id = pl.id' : ''}
-         WHERE ${where} LIMIT $${params.length}`,
+         WHERE ${where} ORDER BY pl.code LIMIT $${params.length}`,
         params,
       );
+      // A fixed order: the same trees come back every time, even when the cap is reached.
       return {
         type: 'FeatureCollection' as const,
-        truncated: rows.length > GEOJSON_LIMIT,
-        features: rows.slice(0, GEOJSON_LIMIT).map((r) => ({
+        truncated: rows.length > limit,
+        features: rows.slice(0, limit).map((r) => ({
           type: 'Feature' as const,
           id: r.id,
           properties: { id: r.id, code: r.code, health: r.health_status, parcelId: r.parcel_id, locked: r.location_locked },
