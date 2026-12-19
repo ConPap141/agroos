@@ -170,6 +170,11 @@ describe('Authentication, organizations, members and invitations', () => {
       expect(r1.body.code).toBe('owner_required');
       await t.http.patch(`/api/v1/organizations/${orgA}/members/${carolMembershipId}`).set(auth(carol)).send({ role: 'owner' }).expect(403);
       await t.http.post(`/api/v1/organizations/${orgA}/invitations`).set(auth(carol)).send({ email: 'o@example.test', role: 'owner' }).expect(403);
+      // A farm manager cannot cancel an owner's invitation for a new owner either.
+      const ownerInvite = await t.http.post(`/api/v1/organizations/${orgA}/invitations`).set(auth(alice)).send({ email: 'o2@example.test', role: 'owner' }).expect(201);
+      const r0 = await t.http.delete(`/api/v1/organizations/${orgA}/invitations/${ownerInvite.body.id}`).set(auth(carol)).expect(403);
+      expect(r0.body.code).toBe('owner_required');
+      await t.http.delete(`/api/v1/organizations/${orgA}/invitations/${ownerInvite.body.id}`).set(auth(alice)).expect(204);
 
       const r2 = await t.http.patch(`/api/v1/organizations/${orgA}/members/${aliceMembership}`).set(auth(alice)).send({ role: 'farmer' }).expect(409);
       expect(r2.body.code).toBe('last_owner');

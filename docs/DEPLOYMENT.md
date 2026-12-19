@@ -23,8 +23,10 @@ Production start **refuses** to run unless these hold:
 - `APP_BASE_URL` and `CORS_ORIGINS` as `https://` addresses
 - `DATABASE_URL` (role `agroos_app`) and `DATABASE_OWNER_URL` (role `agroos_owner`, used only for migrations)
 
-Also set `TRUST_PROXY=1` when the API sits behind one proxy (so rate limits see the visitor's address)
-and `RATE_LIMIT_PER_MIN` if the default of 120 per visitor is not right. The interactive API
+`TRUST_PROXY` is the number of proxies in front of the API, so rate limits see the visitor's address.
+It defaults to `1` in production, which is right for Render, Railway and Fly. Set `0` if the API is
+reached directly, and never more than the real number of proxies (visitors could then fake their
+address). Also set `RATE_LIMIT_PER_MIN` if the default of 120 per visitor is not right. The interactive API
 documentation is switched off in production.
 
 ## 3. Web settings

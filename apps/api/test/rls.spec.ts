@@ -89,6 +89,27 @@ describe('Row-level security (database layer)', () => {
     });
   });
 
+  it('can change only profile columns of users and nothing in subscriptions', async () => {
+    await asApp({ userId: u1 }, async (c) => {
+      const r = await c.query(`UPDATE users SET full_name = 'Ρένα', locale = 'en', area_unit = 'ha' WHERE id = $1`, [u1]);
+      expect(r.rowCount).toBe(1);
+    });
+    for (const sql of [
+      `UPDATE users SET is_platform_admin = true WHERE id = $1`,
+      `UPDATE users SET auth_user_id = 'someone-else' WHERE id = $1`,
+      `UPDATE users SET email = 'x@example.test' WHERE id = $1`,
+    ]) {
+      await asApp({ userId: u1 }, async (c) => {
+        await expect(c.query(sql, [u1])).rejects.toThrow(/permission denied/);
+      });
+    }
+    await asApp({ userId: u1, orgId: org1 }, async (c) => {
+      await expect(c.query(`UPDATE org_subscriptions SET custom_limits = '{}' WHERE org_id = $1`, [org1])).rejects.toThrow(
+        /permission denied/,
+      );
+    });
+  });
+
   it('keeps the database permission matrix identical to the shared one', async () => {
     const { rows } = await owner.query(
       `SELECT r.key AS role, rp.permission_key AS perm

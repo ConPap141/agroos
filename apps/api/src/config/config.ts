@@ -24,8 +24,14 @@ const EnvSchema = z
     S3_ENDPOINT: z.string().url().optional().or(z.literal('').transform(() => undefined)),
     S3_ACCESS_KEY_ID: z.string().optional(),
     S3_SECRET_ACCESS_KEY: z.string().optional(),
-    /** Number of reverse proxies in front of the API (so rate limits see the real client address). */
-    TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+    /**
+     * Number of reverse proxies in front of the API, so rate limits and logs see the visitor's
+     * address instead of the proxy's. Hosts such as Render, Railway and Fly put exactly one proxy
+     * in front of the app, so production defaults to 1; development defaults to 0 (no proxy).
+     * Set 0 in production only if the API is reached directly. Never set it higher than the real
+     * number of proxies: visitors could then fake their address with an X-Forwarded-For header.
+     */
+    TRUST_PROXY: z.coerce.number().int().min(0).max(5).optional(),
     /** Sync hands out changes only once they are this old, so a slow transaction is never skipped. */
     SYNC_SAFETY_LAG_MS: z.coerce.number().int().min(0).max(30_000).default(2000),
     /** Requests per minute per client address. */
@@ -66,7 +72,7 @@ const EnvSchema = z
     }
   });
 
-export type AppConfig = z.infer<typeof EnvSchema>;
+export type AppConfig = Omit<z.infer<typeof EnvSchema>, 'TRUST_PROXY'> & { TRUST_PROXY: number };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = EnvSchema.safeParse(env);
@@ -74,7 +80,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.') || 'env'}: ${i.message}`).join('\n  ');
     throw new Error(`Invalid configuration:\n  ${issues}`);
   }
-  return parsed.data;
+  const cfg = parsed.data;
+  return { ...cfg, TRUST_PROXY: cfg.TRUST_PROXY ?? (cfg.NODE_ENV === 'production' ? 1 : 0) };
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
