@@ -7,6 +7,7 @@ import {
   CreatePlantGroupInput,
   CreatePlantInput,
   HealthCheckInput,
+  LockPlantsInput,
   MAX_BULK_PLANTS,
   PlantQuerySchema,
   RemovePlantInput,
@@ -45,6 +46,7 @@ export function toPlant(r: Record<string, any>) {
     lat: Number(r.lat),
     locationSource: r.location_source,
     locationAccuracyM: r.location_accuracy_m === null ? null : Number(r.location_accuracy_m),
+    locationLocked: r.location_locked,
     reviewStatus: r.review_status,
     plantingDate: r.planting_date,
     estimatedAgeYears: r.estimated_age_years,
@@ -76,7 +78,7 @@ export class PlantsService {
       const { where, params } = this.filters(tenant.orgId, q);
       params.push(GEOJSON_LIMIT + 1);
       const { rows } = await c.query(
-        `SELECT pl.id, pl.code, pl.health_status, pl.parcel_id,
+        `SELECT pl.id, pl.code, pl.health_status, pl.parcel_id, pl.location_locked,
                 round(ST_X(pl.location)::numeric, 7) AS lon, round(ST_Y(pl.location)::numeric, 7) AS lat
          FROM plants pl ${q.groupId ? 'JOIN plant_group_members gm ON gm.plant_id = pl.id' : ''}
          WHERE ${where} LIMIT $${params.length}`,
@@ -88,7 +90,7 @@ export class PlantsService {
         features: rows.slice(0, GEOJSON_LIMIT).map((r) => ({
           type: 'Feature' as const,
           id: r.id,
-          properties: { id: r.id, code: r.code, health: r.health_status, parcelId: r.parcel_id },
+          properties: { id: r.id, code: r.code, health: r.health_status, parcelId: r.parcel_id, locked: r.location_locked },
           geometry: { type: 'Point' as const, coordinates: [Number(r.lon), Number(r.lat)] },
         })),
       };
@@ -276,6 +278,10 @@ export class PlantsService {
         sets.push(`${col} = $${params.length}`);
       };
       if (input.lon !== undefined && input.lat !== undefined) {
+        // Unlocking and moving in one request is allowed: the person clearly meant to move it.
+        if (before.locationLocked && input.locationLocked !== false) {
+          throw new ConflictException({ message: 'The tree is locked in place. Unlock it first.', code: 'plant_locked' });
+        }
         await this.assertInside(c, before.parcelId, [[input.lon, input.lat]]);
         params.push(input.lon, input.lat);
         sets.push(`location = ST_SetSRID(ST_MakePoint($${params.length - 1}, $${params.length}), 4326)`);
@@ -294,6 +300,7 @@ export class PlantsService {
       if (input.plantingDate !== undefined) set('planting_date', input.plantingDate);
       if (input.estimatedAgeYears !== undefined) set('estimated_age_years', input.estimatedAgeYears);
       if (input.notes !== undefined) set('notes', input.notes);
+      if (input.locationLocked !== undefined) set('location_locked', input.locationLocked);
 
       await c.query(`UPDATE plants SET ${sets.join(', ')} WHERE id = $1`, params).catch((e) => mapPgError(e));
       const after = toPlant((await c.query(`${PLANT_SELECT} WHERE pl.id = $1`, [plantId])).rows[0]);
@@ -476,6 +483,35 @@ export class PlantsService {
     return candidates.length === 1
       ? { cropSeasonId: candidates[0].id as string, varietyId: candidates[0].variety_id as string }
       : { cropSeasonId: null, varietyId: null };
+  }
+
+  /** Lock or unlock every active tree on a parcel; each changed tree gets a history entry. */
+  lockAll(actor: Actor, tenant: TenantContext, parcelId: string, input: LockPlantsInput) {
+    return this.db.tx({ userId: actor.userId, orgId: tenant.orgId }, async (c) => {
+      const parcel = await c.query(`SELECT 1 FROM parcels WHERE id = $1 AND org_id = $2`, [parcelId, tenant.orgId]);
+      if (!parcel.rowCount) throw new NotFoundException({ message: 'Parcel not found', code: 'not_found' });
+      const { rows } = await c.query(
+        `UPDATE plants SET location_locked = $3
+         WHERE org_id = $1 AND parcel_id = $2 AND status = 'active' AND location_locked <> $3
+         RETURNING id`,
+        [tenant.orgId, parcelId, input.locked],
+      );
+      if (rows.length) {
+        await c.query(
+          `INSERT INTO plant_events (org_id, plant_id, type, data, created_by)
+           SELECT $1, unnest($2::uuid[]), 'updated', $3, $4`,
+          [tenant.orgId, rows.map((r) => r.id), JSON.stringify({ fields: ['locationLocked'], locationLocked: input.locked }), actor.userId],
+        );
+      }
+      await this.audit.record(c, actor, {
+        orgId: tenant.orgId,
+        entityType: 'parcel',
+        entityId: parcelId,
+        action: input.locked ? 'plants_locked' : 'plants_unlocked',
+        after: { count: rows.length },
+      });
+      return { count: rows.length };
+    });
   }
 
   private async assertInside(c: PoolClient, parcelId: string, coords: number[][]) {

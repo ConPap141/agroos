@@ -129,6 +129,20 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
     }
   }
 
+  async function lockAll(locked: boolean) {
+    setMoving(true);
+    try {
+      const r = await api<{ count: number }>(`${base}/plants/lock`, { method: 'POST', body: { locked } });
+      if (locked) setMoves([]); // locked trees cannot be moved back
+      setNotice({ tone: 'success', text: t(locked ? 'plants.lockedAll' : 'plants.unlockedAll', { count: r.count.toLocaleString() }) });
+    } catch (e) {
+      setNotice({ tone: 'error', text: errorText(e) });
+    } finally {
+      setMoving(false);
+      setPlantsKey((k) => k + 1);
+    }
+  }
+
   const fc = useMemo<ParcelFeatureCollection>(
     () =>
       parcel
@@ -270,6 +284,10 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
                 previewPoints={preview}
                 onPick={addPlantAt}
                 onPointMove={movePlant}
+                onLockedPoint={(id) => {
+                  const code = plants?.features.find((f) => f.id === id)?.properties.code ?? '';
+                  setNotice({ tone: 'info', text: t('plants.lockedHint', { code }) });
+                }}
                 onPointSelect={(id) => router.push(`/o/${org.id}/plants/${id}`)}
                 ghost={ghost}
                 fit={{ bbox: parcel.bbox, key: `${parcel.id}-${parcel.boundary.version}` }}
@@ -332,6 +350,14 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
                       </Button>
                       <Button onClick={() => (setMode('view'), setMoves([]))} disabled={moving}>
                         {t('plants.moveDone')}
+                      </Button>
+                    </div>
+                    <div className="flex flex-wrap gap-2 border-t border-stone-100 pt-3">
+                      <Button variant="ghost" onClick={() => lockAll(true)} disabled={moving || !!plants?.features.every((f) => f.properties.locked)}>
+                        🔒 {t('plants.lockAll')}
+                      </Button>
+                      <Button variant="ghost" onClick={() => lockAll(false)} disabled={moving || !plants?.features.some((f) => f.properties.locked)}>
+                        {t('plants.unlockAll')}
                       </Button>
                     </div>
                   </div>

@@ -42,12 +42,14 @@ export interface ParcelMapProps {
   onPick?(lon: number, lat: number): void;
   /** "move" mode: a tree was dragged and dropped at a new position. */
   onPointMove?(id: string, lon: number, lat: number): void;
+  /** "move" mode: someone tried to drag a tree that is locked in place. */
+  onLockedPoint?(id: string): void;
   className?: string;
 }
 
 export interface PointFeatureCollection {
   type: 'FeatureCollection';
-  features: { type: 'Feature'; id?: string; properties: { id: string; code: string; health: string }; geometry: { type: 'Point'; coordinates: number[] } }[];
+  features: { type: 'Feature'; id?: string; properties: { id: string; code: string; health: string; locked?: boolean }; geometry: { type: 'Point'; coordinates: number[] } }[];
 }
 
 
@@ -205,8 +207,9 @@ export default function ParcelMapInner(props: ParcelMapProps) {
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 4, 19, 10],
           'circle-color': ['match', ['get', 'health'], ...Object.entries(HEALTH_COLORS).flat(), '#a8a29e'] as never,
-          'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 1.5,
+          // A locked tree has a dark ring and cannot be dragged.
+          'circle-stroke-color': ['case', ['==', ['get', 'locked'], true], '#1c1917', '#ffffff'] as never,
+          'circle-stroke-width': ['case', ['==', ['get', 'locked'], true], 2.5, 1.5] as never,
         },
       });
       map.addLayer({
@@ -232,6 +235,10 @@ export default function ParcelMapInner(props: ParcelMapProps) {
         const f = e.features?.[0];
         const id = f?.properties?.id as string | undefined;
         if (!f || !id) return;
+        if (f.properties?.locked === true) {
+          cb.current.onLockedPoint?.(id);
+          return; // the map pans as usual
+        }
         e.preventDefault();
         map.dragPan.disable();
         dragRef.current = { id, start: (f.geometry as unknown as { coordinates: number[] }).coordinates, at: null };
@@ -269,6 +276,9 @@ export default function ParcelMapInner(props: ParcelMapProps) {
       map.on('touchcancel', endDrag);
       map.on('mouseenter', 'plants-flat-points', () => {
         if (cb.current.mode === 'move' && !dragRef.current) map.getCanvas().style.cursor = 'grab';
+      });
+      map.on('mousemove', 'plants-flat-points', (e) => {
+        if (cb.current.mode === 'move' && !dragRef.current) map.getCanvas().style.cursor = e.features?.[0]?.properties?.locked === true ? 'not-allowed' : 'grab';
       });
       map.on('mouseleave', 'plants-flat-points', () => {
         if (cb.current.mode === 'move' && !dragRef.current) map.getCanvas().style.cursor = '';

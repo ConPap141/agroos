@@ -4,6 +4,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   BulkPlantsInput,
   BulkPlantsSchema,
+  LockPlantsInput,
+  LockPlantsSchema,
   CreatePlantGroupInput,
   CreatePlantGroupSchema,
   CreatePlantInput,
@@ -73,6 +75,19 @@ export class PlantsController {
     @Body(new ZodPipe(BulkPlantsSchema)) body: BulkPlantsInput,
   ) {
     return this.plants.bulk(actor, tenant, parcelId, body);
+  }
+
+  @Post('parcels/:parcelId/plants/lock')
+  @HttpCode(200)
+  @RequirePermission('plant:write')
+  @ZodApiBody(LockPlantsSchema)
+  lockAll(
+    @CurrentActor() actor: Actor,
+    @Tenant() tenant: TenantContext,
+    @Param('parcelId', ParseUUIDPipe) parcelId: string,
+    @Body(new ZodPipe(LockPlantsSchema)) body: LockPlantsInput,
+  ) {
+    return this.plants.lockAll(actor, tenant, parcelId, body);
   }
 
   @Patch('plants/:plantId')

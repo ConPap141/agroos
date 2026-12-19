@@ -160,6 +160,33 @@ describe('Tree and plant registry', () => {
     expect(d.body.events[0]).toMatchObject({ type: 'moved', data: { from: [firstPlant.lon, firstPlant.lat] } });
   });
 
+  it('refuses to move a locked tree until it is unlocked, and records the lock', async () => {
+    const url = `${P()}/plants/${firstPlant.id}`;
+    const to = { lon: center.lon + 0.0001, lat: center.lat + 0.0001 };
+    const locked = await t.http.patch(url).set(auth(owner)).send({ locationLocked: true }).expect(200);
+    expect(locked.body.locationLocked).toBe(true);
+    const refused = await t.http.patch(url).set(auth(owner)).send(to).expect(409);
+    expect(refused.body.code).toBe('plant_locked');
+    // Other details can still change while locked.
+    await t.http.patch(url).set(auth(owner)).send({ notes: 'Κλειδωμένο' }).expect(200);
+    // Unlocking and moving in one request is allowed.
+    const moved = await t.http.patch(url).set(auth(owner)).send({ ...to, locationLocked: false }).expect(200);
+    expect(moved.body.locationLocked).toBe(false);
+    expect(moved.body.lon).toBeCloseTo(to.lon, 6);
+
+    const all = await t.http.post(`${P()}/parcels/${parcelId}/plants/lock`).set(auth(owner)).send({ locked: true }).expect(200);
+    expect(all.body.count).toBeGreaterThan(0);
+    const again = await t.http.post(`${P()}/parcels/${parcelId}/plants/lock`).set(auth(owner)).send({ locked: true }).expect(200);
+    expect(again.body.count).toBe(0);
+    const map = await t.http.get(`${P()}/plants/geojson?parcelId=${parcelId}`).set(auth(owner)).expect(200);
+    expect(map.body.features.every((f: any) => f.properties.locked === true)).toBe(true);
+    await t.http.patch(url).set(auth(owner)).send(to).expect(409);
+    const d = await t.http.get(url).set(auth(owner)).expect(200);
+    expect(d.body.events[0]).toMatchObject({ type: 'updated', data: { fields: ['locationLocked'], locationLocked: true } });
+
+    await t.http.post(`${P()}/parcels/${parcelId}/plants/lock`).set(auth(owner)).send({ locked: false }).expect(200);
+  });
+
   it('groups trees', async () => {
     const list = await t.http.get(`${P()}/plants?parcelId=${parcelId}&limit=3`).set(auth(owner)).expect(200);
     const ids = list.body.items.map((p: any) => p.id);
