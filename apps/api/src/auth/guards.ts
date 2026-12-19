@@ -2,6 +2,7 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  Inject,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -10,13 +11,17 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { Permission } from '@agroos/shared';
 import { DbService } from '../db/db.service';
-import { IS_PUBLIC, REQUIRED_PERMISSIONS } from './decorators';
+import { IS_PUBLIC, REQUIRE_CONFIRMED_EMAIL, REQUIRED_PERMISSIONS } from './decorators';
+import { EMAIL_CONFIRMATION, EmailConfirmation } from './email-confirmation';
 import { JwtVerifier } from './jwt-verifier';
 import { AppRequest } from './types';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** 1. Authentication: verifies the bearer token and maps it to a users row. */
+/**
+ * 1. Authentication: verifies the bearer token and maps it to a users row. A user who has turned
+ * on two-step verification is refused with password-only (aal1) tokens, on every route.
+ */
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
@@ -45,6 +50,10 @@ export class AuthGuard implements CanActivate {
       const { rows } = await c.query('SELECT * FROM app_resolve_user($1, $2)', [identity.sub, identity.email]);
       return rows[0];
     });
+    if (user.mfa_enabled && identity.aal !== 'aal2') {
+      throw new UnauthorizedException({ message: 'Two-step verification required', code: 'mfa_required' });
+    }
+    req.accessToken = match[1];
     req.user = { id: user.id, authUserId: identity.sub, email: user.email, aal: identity.aal };
     return true;
   }
@@ -112,6 +121,28 @@ export class PermissionGuard implements CanActivate {
     const missing = required.filter((p) => !req.tenant!.permissions.has(p));
     if (missing.length > 0) {
       throw new ForbiddenException({ message: 'Missing permission', code: 'forbidden', missing });
+    }
+    return true;
+  }
+}
+
+/**
+ * 4. Confirmed email: for routes marked RequireConfirmedEmail, the identity provider must confirm
+ * that the caller owns the email in their token. Otherwise 403 email_unconfirmed.
+ */
+@Injectable()
+export class ConfirmedEmailGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    @Inject(EMAIL_CONFIRMATION) private readonly emails: EmailConfirmation,
+  ) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const required = this.reflector.getAllAndOverride<boolean>(REQUIRE_CONFIRMED_EMAIL, [ctx.getHandler(), ctx.getClass()]);
+    if (!required) return true;
+    const req = ctx.switchToHttp().getRequest<AppRequest>();
+    if (!req.user || !req.accessToken || !(await this.emails.isConfirmed(req.accessToken, req.user.email))) {
+      throw new ForbiddenException({ message: 'Confirm your email address first', code: 'email_unconfirmed' });
     }
     return true;
   }

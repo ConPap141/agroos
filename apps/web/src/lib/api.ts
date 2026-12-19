@@ -67,6 +67,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     const code = typeof json.code === 'string' ? json.code : `http_${res.status}`;
+    // The account uses two-step verification and this session has not done the second step.
+    if (res.status === 401 && code === 'mfa_required' && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+      const here = window.location.pathname + window.location.search + window.location.hash;
+      window.location.assign(`/login/mfa?next=${encodeURIComponent(here)}`);
+    }
     const message = typeof json.message === 'string' ? json.message : res.statusText;
     throw new ApiError(res.status, code, message, json);
   }

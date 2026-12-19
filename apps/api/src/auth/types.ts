@@ -26,6 +26,8 @@ export interface Actor {
 
 export interface AppRequest extends Request {
   user?: AuthUser;
+  /** The verified bearer token, for asking the identity provider about this user. */
+  accessToken?: string;
   tenant?: TenantContext;
 }
 

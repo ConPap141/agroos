@@ -4,7 +4,8 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ApiTags } from '@nestjs/swagger';
 import { AuditService } from './audit/audit.service';
 import { Public } from './auth/decorators';
-import { AuthGuard, PermissionGuard, TenantGuard } from './auth/guards';
+import { AuthGuard, ConfirmedEmailGuard, PermissionGuard, TenantGuard } from './auth/guards';
+import { EMAIL_CONFIRMATION, EmailConfirmation, SupabaseEmailConfirmation, TokenEmailConfirmation } from './auth/email-confirmation';
 import { JwtVerifier } from './auth/jwt-verifier';
 import { APP_CONFIG, AppConfig } from './config/config';
 import { DbService } from './db/db.service';
@@ -54,6 +55,11 @@ function makeMailer(config: AppConfig): Mailer {
   return config.MAILER_DRIVER === 'capture' ? new CaptureMailer() : new LogMailer();
 }
 
+function makeEmailConfirmation(config: AppConfig): EmailConfirmation {
+  if (!config.AUTH_API_KEY) return new TokenEmailConfirmation();
+  return new SupabaseEmailConfirmation(`${config.AUTH_ISSUER.replace(/\/+$/, '')}/user`, config.AUTH_API_KEY);
+}
+
 function makeStorage(config: AppConfig): FileStorage {
   if (config.STORAGE_DRIVER === 's3') {
     return new S3FileStorage({
@@ -87,11 +93,13 @@ export interface AppModuleOptions {
   mailer?: Mailer;
   /** Override file storage (tests). */
   storage?: FileStorage;
+  /** Override the email confirmation check (tests). */
+  emailConfirmation?: EmailConfirmation;
 }
 
 @Module({})
 export class AppModule {
-  static forRoot({ config, mailer, storage }: AppModuleOptions): DynamicModule {
+  static forRoot({ config, mailer, storage, emailConfirmation }: AppModuleOptions): DynamicModule {
     const providers: Provider[] = [
       { provide: APP_CONFIG, useValue: config },
       {
@@ -99,6 +107,7 @@ export class AppModule {
         useValue: mailer ?? makeMailer(config),
       },
       { provide: FILE_STORAGE, useValue: storage ?? makeStorage(config) },
+      { provide: EMAIL_CONFIRMATION, useValue: emailConfirmation ?? makeEmailConfirmation(config) },
       DbService,
       JwtVerifier,
       AuditService,
@@ -121,11 +130,12 @@ export class AppModule {
       InventoryService,
       DocumentsService,
       AdviceService,
-      // Guard order matters: rate limit -> authenticate -> tenant scope -> permission.
+      // Guard order matters: rate limit -> authenticate -> tenant scope -> permission -> confirmed email.
       { provide: APP_GUARD, useClass: ThrottlerGuard },
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: APP_GUARD, useClass: TenantGuard },
       { provide: APP_GUARD, useClass: PermissionGuard },
+      { provide: APP_GUARD, useClass: ConfirmedEmailGuard },
     ];
     return {
       module: AppModule,

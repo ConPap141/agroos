@@ -6,7 +6,7 @@ import { DocumentsService } from '../documents/documents.service';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CreateShareInput, CreateShareSchema, UpdateShareInput, UpdateShareSchema } from '@agroos/shared';
 import { z } from 'zod';
-import { CurrentActor, CurrentUser, RequirePermission, Tenant } from '../auth/decorators';
+import { CurrentActor, CurrentUser, RequireConfirmedEmail, RequirePermission, Tenant } from '../auth/decorators';
 import type { Actor, AuthUser, TenantContext } from '../auth/types';
 import { ZodApiBody, ZodPipe } from '../common/zod';
 import { PassportService } from './passport.service';
@@ -103,9 +103,13 @@ export class PassportController {
   }
 }
 
-/** For recipients: passports other organizations have shared with the signed-in user. */
+/**
+ * For recipients: passports other organizations have shared with the signed-in user. Shares are
+ * addressed by email, so every route needs a confirmed email.
+ */
 @ApiTags('passport')
 @ApiBearerAuth()
+@RequireConfirmedEmail()
 @Controller('shared')
 export class SharedWithMeController {
   constructor(

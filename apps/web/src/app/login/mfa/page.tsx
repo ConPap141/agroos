@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { FormEvent, Suspense, useState } from 'react';
 import { AuthShell } from '@/components/AuthShell';
 import { Alert, Button, Input } from '@/components/ui';
+import { api } from '@/lib/api';
 import { signOut } from '@/lib/auth';
 import { useNext } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
@@ -35,6 +36,9 @@ function MfaForm() {
       setError(t('mfa.invalid'));
       return;
     }
+    // Tell the API to refuse password-only sign-ins for this account from now on (covers
+    // authenticators set up before the API enforced it). Repeating it is harmless.
+    await api('/me/mfa', { method: 'POST' }).catch(() => undefined);
     router.replace(next);
   }
 
