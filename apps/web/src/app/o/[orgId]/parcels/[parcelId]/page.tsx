@@ -41,6 +41,9 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
   const [treeSeasonId, setTreeSeasonId] = useState<string | null>(null);
   const [cropsKey, setCropsKey] = useState(0);
   const [preview, setPreview] = useState<number[][] | null>(null);
+  /** Tree moves made in this visit, newest last, so they can be undone one by one. */
+  const [moves, setMoves] = useState<{ id: string; code: string; from: Pick<Plant, 'lon' | 'lat' | 'locationSource' | 'locationAccuracyM'> }[]>([]);
+  const [moving, setMoving] = useState(false);
 
   // Details form
   const [name, setName] = useState('');
@@ -83,6 +86,46 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
       setPlantsKey((k) => k + 1);
     } catch (e) {
       setNotice({ tone: 'error', text: errorText(e) });
+    }
+  }
+
+  // A move is saved like any other change of position: the tree's history gets a "moved"
+  // entry and the audit log a record. Undo is a second move back, recorded the same way.
+  async function movePlant(id: string, lon: number, lat: number) {
+    setMoving(true);
+    try {
+      const plantUrl = `/organizations/${org.id}/plants/${id}`;
+      const before = await api<Plant>(plantUrl);
+      const p = await api<Plant>(plantUrl, { method: 'PATCH', body: { lon, lat, source: 'map' } });
+      setMoves((m) => [...m, { id, code: p.code, from: before }]);
+      setNotice({ tone: 'success', text: t('plants.moved', { code: p.code }) });
+    } catch (e) {
+      setNotice({ tone: 'error', text: errorText(e) });
+    } finally {
+      setMoving(false);
+      setPlantsKey((k) => k + 1);
+    }
+  }
+
+  async function undoMove() {
+    const last = moves[moves.length - 1];
+    if (!last) return;
+    setMoving(true);
+    try {
+      const { lon, lat, locationSource, locationAccuracyM } = last.from;
+      // Only GPS and map positions can be set by hand; an imported or grid position comes back as a map position.
+      const gps = locationSource === 'gps';
+      await api(`/organizations/${org.id}/plants/${last.id}`, {
+        method: 'PATCH',
+        body: { lon, lat, source: gps ? 'gps' : 'map', ...(gps && locationAccuracyM !== null ? { accuracyM: locationAccuracyM } : {}) },
+      });
+      setMoves((m) => m.slice(0, -1));
+      setNotice({ tone: 'success', text: t('plants.moveUndone', { code: last.code }) });
+    } catch (e) {
+      setNotice({ tone: 'error', text: errorText(e) });
+    } finally {
+      setMoving(false);
+      setPlantsKey((k) => k + 1);
     }
   }
 
@@ -226,6 +269,7 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
                 points={plants}
                 previewPoints={preview}
                 onPick={addPlantAt}
+                onPointMove={movePlant}
                 onPointSelect={(id) => router.push(`/o/${org.id}/plants/${id}`)}
                 ghost={ghost}
                 fit={{ bbox: parcel.bbox, key: `${parcel.id}-${parcel.boundary.version}` }}
@@ -249,7 +293,7 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
             {canWrite && editable && (
               <Card>
                 {mode !== 'edit' ? (
-                  <Button variant="secondary" className="w-full" disabled={mode === 'pick'} onClick={() => (setNotice(null), setGhostId(null), setMode('edit'))}>
+                  <Button variant="secondary" className="w-full" disabled={mode === 'pick' || mode === 'move'} onClick={() => (setNotice(null), setGhostId(null), setMode('edit'))}>
                     {t('parcel.editBoundary')}
                   </Button>
                 ) : (
@@ -267,6 +311,27 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
                       </Button>
                       <Button variant="ghost" onClick={() => (setMode('view'), setEdited(null))}>
                         {t('common.cancel')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </Card>
+            )}
+            {can('plant:write') && (plants?.features.length ?? 0) > 0 && (
+              <Card>
+                {mode !== 'move' ? (
+                  <Button variant="secondary" className="w-full" disabled={mode !== 'view'} onClick={() => (setNotice(null), setMoves([]), setMode('move'))}>
+                    {t('plants.moveOnMap')}
+                  </Button>
+                ) : (
+                  <div className="space-y-3">
+                    <p className="text-sm text-stone-600">{t('plants.moveHint')}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="secondary" onClick={undoMove} disabled={moves.length === 0} loading={moving && moves.length > 0}>
+                        {t('plants.undoMove')}
+                      </Button>
+                      <Button onClick={() => (setMode('view'), setMoves([]))} disabled={moving}>
+                        {t('plants.moveDone')}
                       </Button>
                     </div>
                   </div>

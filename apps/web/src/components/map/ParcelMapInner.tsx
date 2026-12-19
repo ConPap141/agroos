@@ -10,7 +10,7 @@ import { useI18n } from '@/lib/i18n';
 import { Basemap, BASEMAPS, GLYPHS, GREECE_BOUNDS } from '@/lib/map';
 import { HEALTH_COLORS } from '@/lib/plants';
 
-export type MapMode = 'view' | 'draw' | 'edit' | 'measure' | 'pick';
+export type MapMode = 'view' | 'draw' | 'edit' | 'measure' | 'pick' | 'move';
 export type Polygon = { type: 'Polygon'; coordinates: number[][][] };
 export type Bbox = [number, number, number, number];
 
@@ -40,6 +40,8 @@ export interface ParcelMapProps {
   previewPoints?: number[][] | null;
   /** "pick" mode: the next click on the map returns its position. */
   onPick?(lon: number, lat: number): void;
+  /** "move" mode: a tree was dragged and dropped at a new position. */
+  onPointMove?(id: string, lon: number, lat: number): void;
   className?: string;
 }
 
@@ -60,6 +62,10 @@ export default function ParcelMapInner(props: ParcelMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const drawRef = useRef<TerraDraw | null>(null);
+  /** The tree being dragged in "move" mode. */
+  const dragRef = useRef<{ id: string; start: number[]; at: number[] | null } | null>(null);
+  /** A tree was dropped and its new position is not back from the server yet. */
+  const pendingRef = useRef(false);
   const [ready, setReady] = useState(false);
   const [basemap, setBasemap] = useState<Basemap>('satellite');
   // Keep the latest callbacks without re-creating the map.
@@ -188,6 +194,86 @@ export default function ParcelMapInner(props: ParcelMapProps) {
         filter: ['==', ['get', 'id'], ''],
         paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 7, 19, 13], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': COLORS.selected, 'circle-stroke-width': 3 },
       });
+      // "move" mode: every tree is shown on its own (no clusters) and can be dragged.
+      map.addSource('plants-flat', { type: 'geojson', data: EMPTY as never });
+      map.addSource('plants-drag', { type: 'geojson', data: EMPTY as never });
+      map.addLayer({
+        id: 'plants-flat-points',
+        type: 'circle',
+        source: 'plants-flat',
+        layout: { visibility: 'none' },
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 4, 19, 10],
+          'circle-color': ['match', ['get', 'health'], ...Object.entries(HEALTH_COLORS).flat(), '#a8a29e'] as never,
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 1.5,
+        },
+      });
+      map.addLayer({
+        id: 'plants-drag-point',
+        type: 'circle',
+        source: 'plants-drag',
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 6, 19, 13],
+          'circle-color': COLORS.selected,
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 2.5,
+        },
+      });
+
+      const setDragPoint = (c: number[] | null) =>
+        (map.getSource('plants-drag') as GeoJSONSource).setData({
+          type: 'FeatureCollection',
+          features: c ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: c } }] : [],
+        } as never);
+      const startDrag = (e: maplibregl.MapLayerMouseEvent | maplibregl.MapLayerTouchEvent) => {
+        if (cb.current.mode !== 'move') return;
+        if ('points' in e && e.points.length !== 1) return; // two fingers: let the map zoom
+        const f = e.features?.[0];
+        const id = f?.properties?.id as string | undefined;
+        if (!f || !id) return;
+        e.preventDefault();
+        map.dragPan.disable();
+        dragRef.current = { id, start: (f.geometry as unknown as { coordinates: number[] }).coordinates, at: null };
+        map.setFilter('plants-flat-points', ['!=', ['get', 'id'], id]);
+        setDragPoint(dragRef.current.start);
+        map.getCanvas().style.cursor = 'grabbing';
+      };
+      const moveDrag = (e: maplibregl.MapMouseEvent | maplibregl.MapTouchEvent) => {
+        const d = dragRef.current;
+        if (!d) return;
+        d.at = [e.lngLat.lng, e.lngLat.lat];
+        setDragPoint(d.at);
+      };
+      const endDrag = () => {
+        const d = dragRef.current;
+        if (!d) return;
+        dragRef.current = null;
+        map.dragPan.enable();
+        map.getCanvas().style.cursor = '';
+        if (d.at) {
+          // Keep the tree where it was dropped until the saved positions come back.
+          pendingRef.current = true;
+          cb.current.onPointMove?.(d.id, d.at[0], d.at[1]);
+        } else {
+          map.setFilter('plants-flat-points', null);
+          setDragPoint(null);
+        }
+      };
+      map.on('mousedown', 'plants-flat-points', startDrag);
+      map.on('touchstart', 'plants-flat-points', startDrag);
+      map.on('mousemove', moveDrag);
+      map.on('touchmove', moveDrag);
+      map.on('mouseup', endDrag);
+      map.on('touchend', endDrag);
+      map.on('touchcancel', endDrag);
+      map.on('mouseenter', 'plants-flat-points', () => {
+        if (cb.current.mode === 'move' && !dragRef.current) map.getCanvas().style.cursor = 'grab';
+      });
+      map.on('mouseleave', 'plants-flat-points', () => {
+        if (cb.current.mode === 'move' && !dragRef.current) map.getCanvas().style.cursor = '';
+      });
+
       map.on('click', 'plants-points', (e) => {
         if (cb.current.mode !== 'view') return;
         const id = e.features?.[0]?.properties?.id as string | undefined;
@@ -324,9 +410,33 @@ export default function ParcelMapInner(props: ParcelMapProps) {
   }, [props.ghost, ready]);
 
   useEffect(() => {
-    if (!ready) return;
-    (mapRef.current?.getSource('plants') as GeoJSONSource | undefined)?.setData((props.points ?? EMPTY) as never);
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    (map.getSource('plants') as GeoJSONSource | undefined)?.setData((props.points ?? EMPTY) as never);
+    (map.getSource('plants-flat') as GeoJSONSource | undefined)?.setData((props.points ?? EMPTY) as never);
+    // Fresh positions: drop the temporary marker of the last drag.
+    if (pendingRef.current && !dragRef.current) {
+      pendingRef.current = false;
+      map.setFilter('plants-flat-points', null);
+      (map.getSource('plants-drag') as GeoJSONSource | undefined)?.setData(EMPTY as never);
+    }
   }, [props.points, ready]);
+
+  // "move" mode swaps the clustered trees for draggable single trees.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const moving = props.mode === 'move';
+    for (const id of ['plants-clusters', 'plants-cluster-count', 'plants-points', 'plants-selected']) map.setLayoutProperty(id, 'visibility', moving ? 'none' : 'visible');
+    map.setLayoutProperty('plants-flat-points', 'visibility', moving ? 'visible' : 'none');
+    if (!moving) {
+      dragRef.current = null;
+      pendingRef.current = false;
+      map.dragPan.enable();
+      map.setFilter('plants-flat-points', null);
+      (map.getSource('plants-drag') as GeoJSONSource | undefined)?.setData(EMPTY as never);
+    }
+  }, [props.mode, ready]);
 
   useEffect(() => {
     if (!ready) return;
@@ -365,7 +475,7 @@ export default function ParcelMapInner(props: ParcelMapProps) {
     draw.clear();
     const editing = props.mode !== 'view';
     map.setPaintProperty('parcels-fill', 'fill-opacity', editing ? 0.12 : 0.28);
-    map.getCanvas().style.cursor = editing ? 'crosshair' : '';
+    map.getCanvas().style.cursor = editing && props.mode !== 'move' ? 'crosshair' : '';
     if (props.mode === 'pick') draw.setMode('static');
     else if (props.mode === 'draw') draw.setMode('polygon');
     else if (props.mode === 'measure') draw.setMode('linestring');
