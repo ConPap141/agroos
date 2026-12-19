@@ -215,16 +215,27 @@ export default function ParcelsPage() {
   const [parcels, setParcels] = useState<{ items: Parcel[]; total: number } | null>(null);
   const [q, setQ] = useState('');
   const [farmFilter, setFarmFilter] = useState('');
+  const [status, setStatus] = useState<'active' | 'archived'>('active');
   const [showImport, setShowImport] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadFarms = useCallback(() => api<Farm[]>(`${base}/farms`).then(setFarms).catch((e) => setError(errorText(e))), [base, errorText]);
   const loadParcels = useCallback(() => {
-    const params = new URLSearchParams({ limit: '500' });
+    const params = new URLSearchParams({ limit: '500', status });
     if (q.trim()) params.set('q', q.trim());
     if (farmFilter) params.set('farmId', farmFilter);
     return api<{ items: Parcel[]; total: number }>(`${base}/parcels?${params}`).then(setParcels).catch((e) => setError(errorText(e)));
-  }, [base, q, farmFilter, errorText]);
+  }, [base, q, farmFilter, status, errorText]);
+
+  async function restore(p: Parcel) {
+    setError(null);
+    try {
+      await api(`${base}/parcels/${p.id}`, { method: 'PATCH', body: { status: 'active' } });
+      await Promise.all([loadParcels(), loadFarms()]);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
 
   useEffect(() => {
     loadFarms();
@@ -269,6 +280,19 @@ export default function ParcelsPage() {
         {showImport && <ImportCard farms={farms} onDone={() => (loadParcels(), loadFarms())} />}
 
         <Card>
+          <div className="mb-4 flex w-fit gap-1 rounded-lg bg-stone-200/60 p-1 text-sm font-medium" role="group">
+            {(['active', 'archived'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setStatus(s)}
+                aria-pressed={status === s}
+                className={`rounded-md px-3 py-1.5 ${status === s ? 'bg-white shadow-xs' : 'text-stone-600'}`}
+              >
+                {s === 'active' ? t('parcels.active') : t('parcels.archived')}
+              </button>
+            ))}
+          </div>
           <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_16rem]">
             <Input label={t('parcels.search')} type="search" value={q} onChange={(e) => setQ(e.target.value)} />
             <Select label={t('parcel.farm')} value={farmFilter} onChange={(e) => setFarmFilter(e.target.value)}>
@@ -282,7 +306,7 @@ export default function ParcelsPage() {
           </div>
           <p className="mb-2 text-sm text-stone-500">{t('parcels.total', { count: String(parcels.total), area: area.format(totalArea) })}</p>
           {parcels.items.length === 0 ? (
-            <p className="py-6 text-center text-sm text-stone-500">{t('parcels.none')}</p>
+            <p className="py-6 text-center text-sm text-stone-500">{status === 'archived' ? t('parcels.noneArchived') : t('parcels.none')}</p>
           ) : (
             <div className="-mx-5 overflow-x-auto">
               <table className="w-full min-w-[40rem] text-left text-sm">
@@ -310,7 +334,12 @@ export default function ParcelsPage() {
                         v{p.boundary.version} · {sourceLabel(p.boundary.source)}
                       </td>
                       <td className="px-5 py-2.5 text-right">
-                        {can('passport:read') && (
+                        {status === 'archived' && can('parcel:write') && (
+                          <Button variant="secondary" onClick={() => restore(p)}>
+                            {t('parcels.restore')}
+                          </Button>
+                        )}
+                        {status === 'active' && can('passport:read') && (
                           <Link href={`/o/${org.id}/parcels/${p.id}/passport`} className="text-xs font-medium text-brand-800 hover:underline">
                             {t('passport.open')}
                           </Link>

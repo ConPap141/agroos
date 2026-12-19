@@ -187,6 +187,14 @@ describe('Tree and plant registry', () => {
     await t.http.post(`${P()}/parcels/${parcelId}/plants/lock`).set(auth(owner)).send({ locked: false }).expect(200);
   });
 
+  it('never deletes a parcel that has trees on it', async () => {
+    const r = await t.http.delete(`${P()}/parcels/${parcelId}`).set(auth(owner)).expect(409);
+    expect(r.body.code).toBe('parcel_not_empty');
+    await t.http.get(`${P()}/parcels/${parcelId}`).set(auth(owner)).expect(200);
+    const d = await t.http.get(`${P()}/plants/${firstPlant.id}`).set(auth(owner)).expect(200);
+    expect(d.body.status).toBe('active');
+  });
+
   it('groups trees', async () => {
     const list = await t.http.get(`${P()}/plants?parcelId=${parcelId}&limit=3`).set(auth(owner)).expect(200);
     const ids = list.body.items.map((p: any) => p.id);

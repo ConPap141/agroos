@@ -273,8 +273,34 @@ describe('Farms, parcels and boundaries (GIS)', () => {
     expect(list.body.items.find((p: any) => p.id === parcelId)).toBeUndefined();
   });
 
+  it('restores an archived parcel', async () => {
+    const archived = await t.http.get(`${P()}/parcels?status=archived`).set(auth(owner)).expect(200);
+    expect(archived.body.items.map((p: any) => p.id)).toContain(parcelId);
+    await t.http.patch(`${P()}/parcels/${parcelId}`).set(auth(viewer)).send({ status: 'active' }).expect(403);
+    await t.http.patch(`${P()}/parcels/${parcelId}`).set(auth(owner)).send({ status: 'active' }).expect(200);
+    const list = await t.http.get(`${P()}/parcels`).set(auth(owner)).expect(200);
+    expect(list.body.items.map((p: any) => p.id)).toContain(parcelId);
+    await t.http.patch(`${P()}/parcels/${parcelId}`).set(auth(owner)).send({ status: 'archived' }).expect(200);
+  });
+
   it('audits boundary changes', async () => {
     const res = await t.http.get(`${P()}/audit-events?entityType=parcel_boundary`).set(auth(owner)).expect(200);
     expect(res.body.items[0]).toMatchObject({ action: 'version_added', before: { version: 1 }, after: { version: 2, source: 'gps_survey' } });
+  });
+
+  it('permanently deletes an empty parcel created by mistake, and audits it', async () => {
+    const res = await t.http.post(`${P()}/parcels`).set(auth(owner)).send({ farmId, name: 'Λάθος', geometry: square(LON + 0.08, LAT) }).expect(201);
+    const id = res.body.id;
+    await t.http.post(`${P()}/parcels/${id}/boundary-versions`).set(auth(owner)).send({ geometry: square(LON + 0.08, LAT, 120), source: 'drawn' }).expect(201);
+    await t.http.post(`${P()}/parcels/${id}/cadastral-references`).set(auth(owner)).send({ nationalRef: '480011234567' }).expect(201);
+
+    await t.http.delete(`${P()}/parcels/${id}`).set(auth(viewer)).expect(403);
+    await t.http.delete(`/api/v1/organizations/${otherOrg}/parcels/${id}`).set(auth(other)).expect(404);
+    await t.http.delete(`${P()}/parcels/${id}`).set(auth(owner)).expect(200);
+    await t.http.get(`${P()}/parcels/${id}`).set(auth(owner)).expect(404);
+    await t.http.delete(`${P()}/parcels/${id}`).set(auth(owner)).expect(404);
+
+    const audit = await t.http.get(`${P()}/audit-events?entityType=parcel`).set(auth(owner)).expect(200);
+    expect(audit.body.items.find((e: any) => e.entityId === id && e.action === 'deleted')).toMatchObject({ before: { name: 'Λάθος', boundaryVersions: 2 } });
   });
 });

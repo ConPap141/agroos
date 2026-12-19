@@ -236,6 +236,36 @@ export class ParcelsService {
     });
   }
 
+  /**
+   * Permanently removes a parcel created by mistake. Only a parcel with nothing recorded on it
+   * (no trees, crops, activities, tasks, documents...) can go; any other parcel must be archived.
+   * The audit log keeps a record of the deleted parcel.
+   */
+  remove(actor: Actor, tenant: TenantContext, parcelId: string) {
+    return this.db.tx({ userId: actor.userId, orgId: tenant.orgId }, async (c) => {
+      const before = await this.requireParcel(c, tenant.orgId, parcelId, true);
+      const versions = (await c.query('SELECT count(*)::int AS n FROM parcel_boundary_versions WHERE parcel_id = $1', [parcelId])).rows[0].n;
+      const r = await c.query('SELECT app_delete_empty_parcel($1) AS ok', [parcelId]).catch((e) => {
+        if ((e as { code?: string }).code === '23503') {
+          throw new ConflictException({
+            message: 'This parcel has records (trees, crops, activities or documents). Archive it instead.',
+            code: 'parcel_not_empty',
+          });
+        }
+        throw e;
+      });
+      if (!r.rows[0].ok) throw new NotFoundException({ message: 'Parcel not found', code: 'parcel_not_found' });
+      await this.audit.record(c, actor, {
+        orgId: tenant.orgId,
+        entityType: 'parcel',
+        entityId: parcelId,
+        action: 'deleted',
+        before: { farmId: before.farm_id, name: before.name, code: before.code, status: before.status, boundaryVersions: versions },
+      });
+      return { deleted: true };
+    });
+  }
+
   /** A boundary change adds a version. Earlier versions are kept unchanged. */
   addBoundaryVersion(actor: Actor, tenant: TenantContext, parcelId: string, input: CreateBoundaryVersionInput) {
     return this.db.tx({ userId: actor.userId, orgId: tenant.orgId }, async (c) => {
