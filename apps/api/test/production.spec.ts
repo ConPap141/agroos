@@ -22,6 +22,12 @@ describe('production configuration', () => {
   it('accepts a complete production setup', () => {
     expect(loadConfig(base).MAILER_DRIVER).toBe('resend');
   });
+  it('trusts one proxy by default in production and none in development', () => {
+    expect(loadConfig(base).TRUST_PROXY).toBe(1);
+    expect(loadConfig({ ...base, TRUST_PROXY: '0' }).TRUST_PROXY).toBe(0);
+    expect(loadConfig({ ...base, TRUST_PROXY: '2' }).TRUST_PROXY).toBe(2);
+    expect(loadConfig({ ...base, NODE_ENV: 'development' }).TRUST_PROXY).toBe(0);
+  });
   it.each([
     ['log mailer', { MAILER_DRIVER: 'log' }],
     ['local storage', { STORAGE_DRIVER: 'local' }],

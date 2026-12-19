@@ -111,13 +111,20 @@ export class InvitationsService {
 
   async revoke(actor: Actor, tenant: TenantContext, invitationId: string) {
     return this.db.tx({ userId: actor.userId, orgId: tenant.orgId }, async (c) => {
-      const { rows } = await c.query(
-        `UPDATE invitations SET revoked_at = now()
-         WHERE id = $1 AND org_id = $2 AND accepted_at IS NULL AND revoked_at IS NULL
-         RETURNING id, email`,
+      const pending = await c.query(
+        `SELECT i.id, r.key AS role FROM invitations i JOIN roles r ON r.id = i.role_id
+         WHERE i.id = $1 AND i.org_id = $2 AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+         FOR UPDATE OF i`,
         [invitationId, tenant.orgId],
       );
-      if (!rows[0]) throw new NotFoundException({ message: 'Invitation not found', code: 'invitation_not_found' });
+      if (!pending.rows[0]) throw new NotFoundException({ message: 'Invitation not found', code: 'invitation_not_found' });
+      // Same rule as creating one: only an owner can cancel an invitation for a new owner.
+      if (pending.rows[0].role === 'owner' && tenant.role !== 'owner') {
+        throw new ForbiddenException({ message: 'Only an owner can cancel an owner invitation', code: 'owner_required' });
+      }
+      const { rows } = await c.query('UPDATE invitations SET revoked_at = now() WHERE id = $1 RETURNING id, email', [
+        invitationId,
+      ]);
       await this.audit.record(c, actor, {
         orgId: tenant.orgId,
         entityType: 'invitation',

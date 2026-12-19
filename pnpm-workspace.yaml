@@ -2,3 +2,7 @@ packages:
   - "apps/*"
   - "!apps/mobile"
   - "packages/*"
+
+# Next.js pins an old PostCSS with known advisories; force the patched release everywhere.
+overrides:
+  postcss: ^8.5.35
