@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { HEALTH_COLORS } from '@/lib/plants';
 import { Alert, Button, Card, Input, Select } from '@/components/ui';
-import { api, ApiError, HealthStatus, Plant, PlantList } from '@/lib/api';
+import { api, ApiError, CropSeason, HealthStatus, ParcelCrops, Plant, PlantList } from '@/lib/api';
+import { cropName } from '@/lib/crops';
 import { parsePointsCsv } from '@/lib/csv';
 import { useErrorText } from '@/lib/errors';
 import { MessageKey, useI18n } from '@/lib/i18n';
@@ -20,11 +21,13 @@ type BulkMode = 'grid' | 'csv';
 
 function BulkForm({
   parcelId,
+  seasonId,
   onPreview,
   onDone,
   onCancel,
 }: {
   parcelId: string;
+  seasonId: string | null;
   onPreview(points: number[][] | null): void;
   onDone(count: number): void;
   onCancel(): void;
@@ -54,7 +57,7 @@ function BulkForm({
   }, [mode, row, plant, angle, margin, csvPoints]);
 
   function body(dryRun: boolean) {
-    const common = { dryRun, healthStatus: health, ...(plantingDate ? { plantingDate } : {}) };
+    const common = { dryRun, healthStatus: health, ...(plantingDate ? { plantingDate } : {}), ...(seasonId ? { cropSeasonId: seasonId } : {}) };
     return mode === 'grid'
       ? { mode: 'grid', rowSpacingM: num(row), plantSpacingM: num(plant), angleDeg: num(angle) || 0, marginM: num(margin) || 0, ...common }
       : { mode: 'points', points: csvPoints ?? [], ...common };
@@ -167,19 +170,25 @@ function BulkForm({
 export function ParcelPlants({
   parcelId,
   refreshKey,
+  cropsKey = 0,
   picking,
   onStartPick,
   onCancelPick,
   onPreview,
   onChanged,
+  onSeasonChange,
 }: {
   parcelId: string;
   refreshKey: number;
+  /** Changes whenever the parcel's crops change. */
+  cropsKey?: number;
   picking: boolean;
   onStartPick(): void;
   onCancelPick(): void;
   onPreview(points: number[][] | null): void;
   onChanged(): void;
+  /** The crop new trees belong to (null: the server picks the parcel's only tree crop). */
+  onSeasonChange?(seasonId: string | null): void;
 }) {
   const { org, can } = useOrg();
   const { t, formatDate, locale } = useI18n();
@@ -191,6 +200,8 @@ export function ParcelPlants({
   const [bulk, setBulk] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [locating, setLocating] = useState(false);
+  const [treeCrops, setTreeCrops] = useState<CropSeason[]>([]);
+  const [seasonId, setSeasonId] = useState('');
 
   const load = useCallback(() => {
     const q = new URLSearchParams({ parcelId, limit: String(limit) });
@@ -204,6 +215,22 @@ export function ParcelPlants({
     load();
   }, [load, refreshKey]);
 
+  // With several tree crops on one parcel the user must say which one new trees belong to.
+  useEffect(() => {
+    if (!can('crop:read')) return;
+    api<ParcelCrops>(`/organizations/${org.id}/parcels/${parcelId}/crop-seasons`)
+      .then((r) => setTreeCrops(r.current.filter((c) => c.cultivationModel === 'individual' || c.cultivationModel === 'row')))
+      .catch(() => undefined);
+  }, [org.id, parcelId, refreshKey, cropsKey, can]);
+
+  const mustChoose = treeCrops.length > 1;
+  const chosen = mustChoose && treeCrops.some((c) => c.id === seasonId) ? seasonId : '';
+  useEffect(() => {
+    onSeasonChange?.(chosen || null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosen]);
+  const needsChoice = mustChoose && !chosen;
+
   function addAtMyLocation() {
     setNotice(null);
     if (!navigator.geolocation) return setNotice({ tone: 'error', text: t('plants.gpsFailed') });
@@ -213,7 +240,7 @@ export function ParcelPlants({
         try {
           const p = await api<Plant>(`/organizations/${org.id}/parcels/${parcelId}/plants`, {
             method: 'POST',
-            body: { lon: pos.coords.longitude, lat: pos.coords.latitude, source: 'gps', accuracyM: Math.round(pos.coords.accuracy * 10) / 10 },
+            body: { lon: pos.coords.longitude, lat: pos.coords.latitude, source: 'gps', accuracyM: Math.round(pos.coords.accuracy * 10) / 10, ...(chosen ? { cropSeasonId: chosen } : {}) },
           });
           setNotice({ tone: 'success', text: `${t('plants.added', { code: p.code })} ${t('plants.gpsAccuracy', { m: String(Math.round(pos.coords.accuracy)) })}` });
           onChanged();
@@ -239,6 +266,17 @@ export function ParcelPlants({
       <div className="space-y-4">
         {notice && <Alert tone={notice.tone}>{planBlocked ? t('plants.planFeature') : notice.text}</Alert>}
 
+        {canWrite && mustChoose && (
+          <Select label={t('plants.whichCrop')} value={chosen} onChange={(e) => setSeasonId(e.target.value)}>
+            <option value="">{t('plants.chooseCrop')}</option>
+            {treeCrops.map((c) => (
+              <option key={c.id} value={c.id}>
+                {cropName(c, locale)}
+              </option>
+            ))}
+          </Select>
+        )}
+
         {canWrite && !bulk && (
           <div className="flex flex-wrap gap-2">
             {picking ? (
@@ -250,13 +288,13 @@ export function ParcelPlants({
               </>
             ) : (
               <>
-                <Button variant="secondary" onClick={() => (setNotice(null), onStartPick())}>
+                <Button variant="secondary" disabled={needsChoice} onClick={() => (setNotice(null), onStartPick())}>
                   + {t('plants.addOnMap')}
                 </Button>
-                <Button variant="secondary" onClick={addAtMyLocation} loading={locating}>
+                <Button variant="secondary" onClick={addAtMyLocation} loading={locating} disabled={needsChoice}>
                   {t('plants.addHere')}
                 </Button>
-                <Button variant="secondary" onClick={() => (setNotice(null), setBulk(true))}>
+                <Button variant="secondary" disabled={needsChoice} onClick={() => (setNotice(null), setBulk(true))}>
                   {t('plants.bulk')}
                 </Button>
               </>
@@ -267,6 +305,7 @@ export function ParcelPlants({
         {bulk && (
           <BulkForm
             parcelId={parcelId}
+            seasonId={chosen || null}
             onPreview={onPreview}
             onCancel={() => setBulk(false)}
             onDone={(n) => {

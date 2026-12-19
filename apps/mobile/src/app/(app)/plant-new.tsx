@@ -2,12 +2,12 @@ import * as Crypto from 'expo-crypto';
 import * as Location from 'expo-location';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { distanceToRingsM, Position, ringsOf } from '../../core/geo';
 import { optimisticPlant, plantCreateOp } from '../../core/builders';
 import { useData } from '../../lib/data';
-import { t } from '../../lib/i18n';
-import { Button, Input, Label, Notice } from '../../ui/form';
+import { locale, t } from '../../lib/i18n';
+import { Button, Chip, Input, Label, Notice } from '../../ui/form';
 import { colors } from '../../ui/theme';
 
 /** Beyond this the position is too rough to place a single tree. */
@@ -21,6 +21,7 @@ export default function NewTree() {
   const router = useRouter();
   const [parcel, setParcel] = useState<any>(null);
   const [season, setSeason] = useState<string | undefined>();
+  const [treeCrops, setTreeCrops] = useState<any[]>([]);
   const [fix, setFix] = useState<{ pos: Position; accuracy: number | null } | null>(null);
   const [denied, setDenied] = useState(false);
   const [notes, setNotes] = useState('');
@@ -30,7 +31,12 @@ export default function NewTree() {
     if (!store || !org || !parcelId) return;
     (async () => {
       setParcel(await store.getRecord(org.id, 'parcels', parcelId));
-      const open = (await store.listByParcel(org.id, 'crop-seasons', parcelId)).filter((s) => !s.endDate);
+      // Only crops recorded tree by tree or by row can own a tree; area crops (corn, wheat) cannot.
+      const open = (await store.listByParcel(org.id, 'crop-seasons', parcelId)).filter(
+        (s) => !s.endDate && (s.cultivationModel === 'individual' || s.cultivationModel === 'row'),
+      );
+      setTreeCrops(open);
+      // With several tree crops the user chooses; with one it is used automatically.
       setSeason(open.length === 1 ? open[0].id : undefined);
     })();
   }, [store, org, parcelId]);
@@ -55,6 +61,7 @@ export default function NewTree() {
   const rings = parcel ? ringsOf(parcel.geometry) : [];
   const dist = fix && rings.length ? distanceToRingsM(fix.pos, rings) : 0;
   const outside = dist > TOLERANCE_M;
+  const mustChoose = treeCrops.length > 1 && !season;
   const weak = fix?.accuracy != null && fix.accuracy > WEAK_ACCURACY_M;
 
   async function save() {
@@ -81,9 +88,22 @@ export default function NewTree() {
       ) : null}
       {weak ? <Notice text={t('tree.weak')} /> : null}
       {outside ? <Notice text={t('tree.outside')} tone="danger" /> : null}
+      {treeCrops.length > 1 ? (
+        <>
+          <Label>{t('tree.whichCrop')}</Label>
+          <View style={styles.chips}>
+            {treeCrops.map((c) => {
+              const v = c.variety ?? {};
+              const species = locale === 'en' ? v.speciesEn ?? v.speciesEl : v.speciesEl;
+              return <Chip key={c.id} title={v.varietyName ? `${species} · ${v.varietyName}` : String(species ?? '')} selected={season === c.id} onPress={() => setSeason(c.id)} />;
+            })}
+          </View>
+          {mustChoose ? <Notice text={t('tree.chooseCrop')} /> : null}
+        </>
+      ) : null}
       <Label>{t('tree.notesEdit')}</Label>
       <Input value={notes} onChangeText={setNotes} multiline maxLength={5000} />
-      <Button title={t('tree.register')} onPress={save} disabled={!fix || outside || saving} />
+      <Button title={t('tree.register')} onPress={save} disabled={!fix || outside || saving || mustChoose} />
     </ScrollView>
   );
 }
@@ -92,5 +112,6 @@ const styles = StyleSheet.create({
   body: { padding: 16, gap: 10 },
   parcel: { fontSize: 18, fontWeight: '700', color: colors.text },
   muted: { color: colors.muted },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   value: { fontSize: 16, color: colors.text, fontWeight: '600' },
 });

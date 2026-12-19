@@ -38,6 +38,8 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
   const [busy, setBusy] = useState(false);
   const [plants, setPlants] = useState<PlantFeatureCollection | null>(null);
   const [plantsKey, setPlantsKey] = useState(0);
+  const [treeSeasonId, setTreeSeasonId] = useState<string | null>(null);
+  const [cropsKey, setCropsKey] = useState(0);
   const [preview, setPreview] = useState<number[][] | null>(null);
 
   // Details form
@@ -76,7 +78,7 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
 
   async function addPlantAt(lon: number, lat: number) {
     try {
-      const p = await api<Plant>(`/organizations/${org.id}/parcels/${parcelId}/plants`, { method: 'POST', body: { lon, lat, source: 'map' } });
+      const p = await api<Plant>(`/organizations/${org.id}/parcels/${parcelId}/plants`, { method: 'POST', body: { lon, lat, source: 'map', ...(treeSeasonId ? { cropSeasonId: treeSeasonId } : {}) } });
       setNotice({ tone: 'success', text: t('plants.added', { code: p.code }) });
       setPlantsKey((k) => k + 1);
     } catch (e) {
@@ -274,7 +276,7 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
           </div>
         </div>
 
-        {can('crop:read') && <ParcelCrops parcelId={parcel.id} refreshKey={parcel.boundary.version} />}
+        {can('crop:read') && <ParcelCrops parcelId={parcel.id} refreshKey={parcel.boundary.version} onChanged={() => setCropsKey((k) => k + 1)} />}
 
         {can('activity:read') && <ParcelActivities parcelId={parcel.id} />}
 
@@ -282,11 +284,13 @@ export default function ParcelPage({ params }: { params: Promise<{ parcelId: str
           <ParcelPlants
             parcelId={parcel.id}
             refreshKey={plantsKey}
+            cropsKey={cropsKey}
             picking={mode === 'pick'}
             onStartPick={() => (setNotice(null), setMode('pick'), window.scrollTo({ top: 0, behavior: 'smooth' }))}
             onCancelPick={() => setMode('view')}
             onPreview={(pts) => (setPreview(pts), pts && window.scrollTo({ top: 0, behavior: 'smooth' }))}
             onChanged={() => setPlantsKey((k) => k + 1)}
+            onSeasonChange={setTreeSeasonId}
           />
         )}
 

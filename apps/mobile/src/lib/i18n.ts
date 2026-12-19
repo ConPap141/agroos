@@ -71,6 +71,8 @@ const el = {
   'tree.weak': 'Η θέση είναι ανακριβής. Περιμένετε λίγο ή πηγαίνετε σε ανοιχτό χώρο.',
   'tree.outside': 'Βρίσκεστε εκτός αγροτεμαχίου. Το δέντρο πρέπει να είναι μέσα στο όριο.',
   'tree.register': 'Καταχώρηση δέντρου',
+  'tree.whichCrop': 'Σε ποια καλλιέργεια ανήκει το δέντρο;',
+  'tree.chooseCrop': 'Επιλέξτε καλλιέργεια για να συνεχίσετε.',
   'tree.code': 'Κωδικός',
   'tree.codeLater': 'Θα δοθεί μετά τον συγχρονισμό',
   'tree.notSent': 'Δεν έχει σταλεί ακόμη',
@@ -213,6 +215,8 @@ const en: Record<Key, string> = {
   'tree.weak': 'The position is not accurate. Wait a moment or move to open sky.',
   'tree.outside': 'You are outside the parcel. The tree must be inside the boundary.',
   'tree.register': 'Register the tree',
+  'tree.whichCrop': 'Which crop does the tree belong to?',
+  'tree.chooseCrop': 'Choose a crop to continue.',
   'tree.code': 'Code',
   'tree.codeLater': 'Assigned after the next sync',
   'tree.notSent': 'Not sent yet',
@@ -280,7 +284,7 @@ const en: Record<Key, string> = {
   'stock.asOf': 'Balances are as of the last sync.',
 };
 
-const locale = (Intl.DateTimeFormat().resolvedOptions().locale ?? 'el').toLowerCase().startsWith('en') ? 'en' : 'el';
+export const locale = (Intl.DateTimeFormat().resolvedOptions().locale ?? 'el').toLowerCase().startsWith('en') ? 'en' : 'el';
 
 /** Greek first; English when the phone is set to English. */
 export function t(key: Key): string {

@@ -36,9 +36,9 @@ export const BASEMAPS: Record<Basemap, BasemapConfig> = {
     maxzoom: 19,
   },
   terrain: {
-    tiles: [env.terrain || 'https://tile.opentopomap.org/{z}/{x}/{y}.png'],
-    attribution: env.terrainAttr || '© OpenTopoMap (CC-BY-SA), © OpenStreetMap contributors',
-    maxzoom: 17,
+    tiles: [env.terrain || 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'],
+    attribution: env.terrainAttr || 'Esri, HERE, Garmin, FAO, NOAA, USGS, © OpenStreetMap contributors',
+    maxzoom: 18,
   },
 };
 

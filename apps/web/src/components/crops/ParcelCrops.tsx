@@ -241,6 +241,58 @@ function AddCropForm({
   );
 }
 
+function EditForm({ season, freeM2, onDone, onCancel }: { season: CropSeason; freeM2: number; onDone(): void; onCancel(): void }) {
+  const { org } = useOrg();
+  const { t } = useI18n();
+  const area = useArea();
+  const errorText = useErrorText();
+  const maxM2 = freeM2 + season.cultivatedAreaM2;
+  const [areaValue, setAreaValue] = useState(String(round(fromSquareMetres(season.cultivatedAreaM2, area.unit))));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const v = Number(areaValue.replace(',', '.'));
+    if (!Number.isFinite(v) || v <= 0) return setError(t('crops.areaInvalid'));
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/organizations/${org.id}/crop-seasons/${season.id}`, {
+        method: 'PATCH',
+        body: { cultivatedAreaM2: Math.round(toSquareMetres(v, area.unit) * 100) / 100 },
+      });
+      onDone();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-3 space-y-3 rounded-lg bg-stone-50 p-3">
+      {error && <Alert>{error}</Alert>}
+      <Input
+        label={t('crops.area', { unit: area.format(0, area.unit).replace(/^[\d.,\s]+/, '') })}
+        inputMode="decimal"
+        required
+        value={areaValue}
+        onChange={(e) => setAreaValue(e.target.value)}
+        hint={t('crops.areaMax', { max: area.format(maxM2) })}
+      />
+      <div className="flex gap-2">
+        <Button type="submit" loading={busy}>
+          {t('common.save')}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          {t('common.cancel')}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function EndForm({ season, onDone, onCancel }: { season: CropSeason; onDone(): void; onCancel(): void }) {
   const { org } = useOrg();
   const { t } = useI18n();
@@ -325,7 +377,7 @@ function SeasonRow({ s, actions }: { s: CropSeason; actions?: React.ReactNode })
 }
 
 /** Current crops, free area and rotation history of one parcel. */
-export function ParcelCrops({ parcelId, refreshKey }: { parcelId: string; refreshKey?: string | number }) {
+export function ParcelCrops({ parcelId, refreshKey, onChanged }: { parcelId: string; refreshKey?: string | number; onChanged?(): void }) {
   const { org, can } = useOrg();
   const { t } = useI18n();
   const area = useArea();
@@ -335,6 +387,7 @@ export function ParcelCrops({ parcelId, refreshKey }: { parcelId: string; refres
   const [catalog, setCatalog] = useState<CropCategory[]>([]);
   const [adding, setAdding] = useState(false);
   const [ending, setEnding] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
@@ -396,6 +449,7 @@ export function ParcelCrops({ parcelId, refreshKey }: { parcelId: string; refres
               onSaved={() => {
                 setAdding(false);
                 load();
+                onChanged?.();
               }}
             />
           )}
@@ -411,11 +465,18 @@ export function ParcelCrops({ parcelId, refreshKey }: { parcelId: string; refres
                     actions={
                       canWrite &&
                       (ending === s.id ? (
-                        <EndForm season={s} onCancel={() => setEnding(null)} onDone={() => (setEnding(null), load())} />
+                        <EndForm season={s} onCancel={() => setEnding(null)} onDone={() => (setEnding(null), load(), onChanged?.())} />
+                      ) : editing === s.id ? (
+                        <EditForm season={s} freeM2={data.availableNowM2} onCancel={() => setEditing(null)} onDone={() => (setEditing(null), load(), onChanged?.())} />
                       ) : (
-                        <button className="mt-1 text-xs font-medium text-brand-700 hover:underline" onClick={() => setEnding(s.id)}>
-                          {t('crops.end')}
-                        </button>
+                        <span className="mt-1 flex gap-4">
+                          <button className="text-xs font-medium text-brand-700 hover:underline" onClick={() => setEditing(s.id)}>
+                            {t('crops.edit')}
+                          </button>
+                          <button className="text-xs font-medium text-brand-700 hover:underline" onClick={() => setEnding(s.id)}>
+                            {t('crops.end')}
+                          </button>
+                        </span>
                       ))
                     }
                   />
