@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/AppShell';
-import { Alert, ButtonLink, Card } from '@/components/ui';
+import { ButtonLink, Card } from '@/components/ui';
 import { CropDistribution } from '@/components/crops/CropDistribution';
 import { api, CropSummary, Entitlements, Farm, Member } from '@/lib/api';
 import { useArea } from '@/lib/format';
@@ -58,9 +58,6 @@ export default function DashboardPage() {
         <Stat label={t('dashboard.role')} value={t(`role.${org.myRole}` as MessageKey)} />
         <Stat label={t('dashboard.plan')} value={plan ? plan[0].toUpperCase() + plan.slice(1) : '–'} />
         {members !== null && <Stat label={t('dashboard.members')} value={String(members)} />}
-      </div>
-      <div className="mt-8">
-        <Alert tone="info">{t('dashboard.next')}</Alert>
       </div>
     </>
   );
