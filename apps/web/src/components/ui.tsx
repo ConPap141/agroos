@@ -10,7 +10,7 @@ type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 const BASE =
   'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed';
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-300',
+  primary: 'bg-brand-600 text-on-accent hover:bg-brand-700 dark:hover:bg-brand-400 disabled:bg-brand-300',
   secondary: 'bg-white text-stone-800 ring-1 ring-stone-300 hover:bg-stone-50 disabled:text-stone-400',
   danger: 'bg-white text-red-700 ring-1 ring-red-200 hover:bg-red-50 disabled:text-red-300',
   ghost: 'text-stone-600 hover:bg-stone-100 hover:text-stone-900',
@@ -167,7 +167,7 @@ export function Logo({ className }: { className?: string }) {
     <span className={cx('inline-flex items-center gap-2 font-semibold tracking-tight text-brand-800', className)}>
       <svg viewBox="0 0 32 32" className="h-7 w-7" aria-hidden>
         <rect width="32" height="32" rx="8" className="fill-brand-600" />
-        <path d="M8 22c6 0 10-4 10-12 3 3 6 6 6 9a7 7 0 0 1-7 7c-4 0-6-2-9-4Z" className="fill-brand-100" />
+        <path d="M8 22c6 0 10-4 10-12 3 3 6 6 6 9a7 7 0 0 1-7 7c-4 0-6-2-9-4Z" className="fill-brand-100 dark:fill-brand-900" />
         <path d="M8 24c4-4 7-7 10-14" className="stroke-brand-600" strokeWidth="1.5" fill="none" />
       </svg>
       AgroOS

@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* `dark:` utilities follow the app's own day/night setting, not only the device. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 /* AgroOS design tokens: agricultural green, white, warm neutrals. */
 @theme {
   --color-brand-50: #f1f7f1;
@@ -15,12 +18,87 @@
 
   --color-stone-25: #fcfbf9;
 
+  /* Text on a green button or chip: stays white in both themes. */
+  --color-on-accent: #ffffff;
+
   --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
 }
 
 html,
 body {
   height: 100%;
+}
+
+/*
+ * Night mode. Pages are written with the day palette (white cards, stone text,
+ * green accents). At night the same names point to darker surfaces and lighter
+ * text, so every page switches without per-page changes. Screen only: printing
+ * (plant labels, the Field Passport) always uses the day palette.
+ */
+@media screen {
+  [data-theme="dark"] {
+    color-scheme: dark;
+
+    --color-white: #1c1a17;
+    --color-stone-25: #12110f;
+    --color-stone-50: #23201d;
+    --color-stone-100: #2b2825;
+    --color-stone-200: #38332f;
+    --color-stone-300: #4a443f;
+    --color-stone-400: #6f6862;
+    --color-stone-500: #9c958f;
+    --color-stone-600: #b8b2ac;
+    --color-stone-700: #d0cbc6;
+    --color-stone-800: #e2deda;
+    --color-stone-900: #f2efec;
+    --color-stone-950: #faf9f7;
+
+    --color-brand-50: #16261a;
+    --color-brand-100: #1d3523;
+    --color-brand-200: #2a4b31;
+    --color-brand-300: #3a6441;
+    --color-brand-400: #4f8455;
+    --color-brand-500: #6aa56f;
+    --color-brand-600: #3f7d45; /* buttons keep a mid green with white text */
+    --color-brand-700: #a3cba6;
+    --color-brand-800: #c3dec5;
+    --color-brand-900: #e0efe1;
+
+    --color-red-50: #2b1616;
+    --color-red-200: #5c2828;
+    --color-red-300: #7f3636;
+    --color-red-400: #b44d4d;
+    --color-red-700: #f2a0a0;
+    --color-red-800: #f6b9b9;
+
+    --color-amber-50: #2a2010;
+    --color-amber-200: #5a4416;
+    --color-amber-300: #6e541a;
+    --color-amber-700: #f2c46b;
+    --color-amber-800: #f5cf80;
+    --color-amber-900: #f8dc9c;
+
+    --color-green-700: #8fd09a;
+  }
+
+  /* Map buttons (zoom, compass, locate) */
+  [data-theme="dark"] .maplibregl-ctrl-group {
+    background: var(--color-white);
+  }
+  [data-theme="dark"] .maplibregl-ctrl-group button + button {
+    border-top-color: var(--color-stone-200);
+  }
+  [data-theme="dark"] .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+    filter: invert(1);
+  }
+  [data-theme="dark"] .maplibregl-ctrl-attrib,
+  [data-theme="dark"] .maplibregl-ctrl-scale {
+    background-color: rgb(28 26 23 / 0.8);
+    color: var(--color-stone-700);
+  }
+  [data-theme="dark"] .maplibregl-ctrl-attrib a {
+    color: var(--color-stone-700);
+  }
 }
 
 body {

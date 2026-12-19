@@ -228,7 +228,7 @@ export default function PlantPage({ params }: { params: Promise<{ plantId: strin
                       aria-checked={health === h}
                       onClick={() => setHealth(h)}
                       className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm ring-1 ${
-                        health === h ? 'bg-stone-800 text-white ring-stone-800' : 'bg-white text-stone-700 ring-stone-300 hover:bg-stone-50'
+                        health === h ? 'bg-stone-800 text-stone-50 ring-stone-800' : 'bg-white text-stone-700 ring-stone-300 hover:bg-stone-50'
                       }`}
                     >
                       <HealthDot status={h} />

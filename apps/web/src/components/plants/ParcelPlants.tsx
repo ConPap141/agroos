@@ -322,7 +322,7 @@ export function ParcelPlants({
               <button
                 onClick={() => setHealth('')}
                 aria-pressed={health === ''}
-                className={`rounded-full px-3 py-1 text-xs font-medium ring-1 ${health === '' ? 'bg-stone-800 text-white ring-stone-800' : 'bg-white text-stone-700 ring-stone-300'}`}
+                className={`rounded-full px-3 py-1 text-xs font-medium ring-1 ${health === '' ? 'bg-stone-800 text-stone-50 ring-stone-800' : 'bg-white text-stone-700 ring-stone-300'}`}
               >
                 {t('plants.all')} · {total.toLocaleString()}
               </button>
@@ -332,7 +332,7 @@ export function ParcelPlants({
                   onClick={() => setHealth(h)}
                   aria-pressed={health === h}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ${
-                    health === h ? 'bg-stone-800 text-white ring-stone-800' : 'bg-white text-stone-700 ring-stone-300'
+                    health === h ? 'bg-stone-800 text-stone-50 ring-stone-800' : 'bg-white text-stone-700 ring-stone-300'
                   }`}
                 >
                   <HealthDot status={h} />
