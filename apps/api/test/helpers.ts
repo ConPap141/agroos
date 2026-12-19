@@ -7,6 +7,15 @@ import request from 'supertest';
 import { createApp } from '../src/bootstrap';
 import { loadConfig } from '../src/config/config';
 import { CaptureMailer } from '../src/mail/mailer';
+import type { EmailConfirmation } from '../src/auth/email-confirmation';
+
+/** Stands in for Supabase's "has this user confirmed their email?". Everyone has, unless listed. */
+export class FakeEmailConfirmation implements EmailConfirmation {
+  readonly unconfirmed = new Set<string>();
+  async isConfirmed(_token: string, email: string): Promise<boolean> {
+    return !this.unconfirmed.has(email);
+  }
+}
 
 export const TEST_OWNER_URL =
   process.env.TEST_DATABASE_OWNER_URL ?? 'postgres://agroos_owner:devowner@localhost:5432/agroos_test';
@@ -57,6 +66,7 @@ export async function makeUser(name: string): Promise<TestUser> {
 export interface TestContext {
   app: INestApplication;
   mailer: CaptureMailer;
+  emails: FakeEmailConfirmation;
   owner: Pool;
   http: ReturnType<typeof request>;
   close(): Promise<void>;
@@ -64,12 +74,14 @@ export interface TestContext {
 
 export async function startApp(): Promise<TestContext> {
   const mailer = new CaptureMailer();
-  const app = await createApp({ config: testConfig, mailer });
+  const emails = new FakeEmailConfirmation();
+  const app = await createApp({ config: testConfig, mailer, emailConfirmation: emails });
   await app.init();
   const owner = new Pool({ connectionString: TEST_OWNER_URL });
   return {
     app,
     mailer,
+    emails,
     owner,
     http: request(app.getHttpServer()),
     async close() {

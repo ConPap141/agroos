@@ -7,6 +7,7 @@ const base = {
   DATABASE_URL: 'postgres://x',
   AUTH_JWKS_URL: 'https://example.supabase.co/auth/v1/.well-known/jwks.json',
   AUTH_ISSUER: 'https://example.supabase.co/auth/v1',
+  AUTH_API_KEY: 'sb_publishable_test',
   APP_BASE_URL: 'https://app.example.gr',
   CORS_ORIGINS: 'https://app.example.gr',
   MAILER_DRIVER: 'resend',
@@ -30,6 +31,7 @@ describe('production configuration', () => {
     ['shared-secret tokens', { AUTH_JWKS_URL: '', AUTH_JWT_SECRET: 'x'.repeat(40) }],
     ['resend without key', { RESEND_API_KEY: '' }],
     ['s3 without bucket', { S3_BUCKET: '' }],
+    ['no auth api key', { AUTH_API_KEY: '' }],
   ])('refuses %s', (_n, over) => {
     expect(() => loadConfig({ ...base, ...over })).toThrow(/Invalid configuration/);
   });

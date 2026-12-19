@@ -160,7 +160,7 @@ Install: [Node.js 22 LTS](https://nodejs.org), [Docker Desktop](https://www.dock
 ### 2. Configure
 ```powershell
 cd D:\AgroOs
-copy apps\api\.env.example apps\api\.env          # set AUTH_JWKS_URL and AUTH_ISSUER
+copy apps\api\.env.example apps\api\.env          # set AUTH_JWKS_URL, AUTH_ISSUER and AUTH_API_KEY
 copy apps\web\.env.example apps\web\.env.local    # set Supabase URL, key and API URL
 ```
 

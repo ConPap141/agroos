@@ -127,8 +127,14 @@ function TwoStep() {
     if (!enrolling) return;
     setBusy(true);
     const { error } = await getSupabase().auth.mfa.challengeAndVerify({ factorId: enrolling.id, code: code.trim() });
+    if (error) {
+      setBusy(false);
+      return setError(t('mfa.invalid'));
+    }
+    // The session is now two-step: ask the API to refuse password-only sign-ins from now on.
+    const saved = await api('/me/mfa', { method: 'POST' }).then(() => true, () => false);
     setBusy(false);
-    if (error) return setError(t('mfa.invalid'));
+    if (!saved) return setError(t('common.error'));
     setEnrolling(null);
     setCode('');
     setError(null);
@@ -138,7 +144,15 @@ function TwoStep() {
   async function disable() {
     if (!factorId) return;
     setBusy(true);
+    // First the API stops requiring two-step sign-ins (needs this two-step session), then the
+    // authenticator is removed. Otherwise the next sign-in would be locked out of the API.
+    const off = await api('/me/mfa', { method: 'DELETE' }).then(() => true, () => false);
+    if (!off) {
+      setBusy(false);
+      return setError(t('common.error'));
+    }
     const { error } = await getSupabase().auth.mfa.unenroll({ factorId });
+    if (error) await api('/me/mfa', { method: 'POST' }).catch(() => undefined);
     setBusy(false);
     if (error) return setError(error.message || t('common.error'));
     refresh();

@@ -10,6 +10,11 @@ const EnvSchema = z
     AUTH_JWT_SECRET: z.string().optional().or(z.literal('').transform(() => undefined)),
     AUTH_ISSUER: z.string().min(1),
     AUTH_AUDIENCE: z.string().min(1).default('authenticated'),
+    /**
+     * Supabase publishable (or anon) key. Lets the API ask Supabase Auth whether a user confirmed
+     * their email before accepting an invitation or opening a shared passport. Required in production.
+     */
+    AUTH_API_KEY: z.string().optional().or(z.literal('').transform(() => undefined)),
     APP_BASE_URL: z.string().url().default('http://localhost:3000'),
     INVITATION_TTL_HOURS: z.coerce.number().int().min(1).max(24 * 30).default(168),
     DEFAULT_PLAN_KEY: z.string().default('starter'),
@@ -59,6 +64,9 @@ const EnvSchema = z
       }
       if (env.CORS_ORIGINS.split(',').some((o) => !o.trim().startsWith('https://'))) {
         ctx.addIssue({ code: 'custom', message: 'CORS_ORIGINS must be https origins in production' });
+      }
+      if (!env.AUTH_API_KEY) {
+        ctx.addIssue({ code: 'custom', message: 'Production needs AUTH_API_KEY (Supabase publishable key) to check confirmed emails' });
       }
       if (env.AUTH_JWT_SECRET && !env.AUTH_JWKS_URL) {
         ctx.addIssue({ code: 'custom', message: 'Production should verify tokens with AUTH_JWKS_URL, not a shared secret' });

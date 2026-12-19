@@ -34,6 +34,7 @@ copy apps\web\.env.example apps\web\.env.local
 Άνοιξε το `apps\api\.env` και συμπλήρωσε:
 - `AUTH_JWKS_URL` = η διεύθυνση JWKS από το βήμα 1.
 - `AUTH_ISSUER` = `https://<ref>.supabase.co/auth/v1`
+- `AUTH_API_KEY` = το publishable/anon key από το βήμα 1 (το ίδιο με της web εφαρμογής). Με αυτό το API ελέγχει ότι το email έχει επιβεβαιωθεί πριν δεχτεί πρόσκληση ή ανοίξει κοινοποιημένο διαβατήριο.
 
 Άνοιξε το `apps\web\.env.local` και συμπλήρωσε:
 - `NEXT_PUBLIC_SUPABASE_URL` και `NEXT_PUBLIC_SUPABASE_ANON_KEY` από το βήμα 1.

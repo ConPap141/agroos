@@ -20,6 +20,7 @@ Production start **refuses** to run unless these hold:
 - `STORAGE_DRIVER=s3`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`; for R2 or Supabase
   also `S3_ENDPOINT`; `S3_REGION` is `auto` for R2
 - `AUTH_JWKS_URL` (not a shared secret), `AUTH_ISSUER`, `AUTH_AUDIENCE`
+- `AUTH_API_KEY`: the Supabase publishable key, so the API can check that an email is confirmed before accepting an invitation or opening a shared passport
 - `APP_BASE_URL` and `CORS_ORIGINS` as `https://` addresses
 - `DATABASE_URL` (role `agroos_app`) and `DATABASE_OWNER_URL` (role `agroos_owner`, used only for migrations)
 

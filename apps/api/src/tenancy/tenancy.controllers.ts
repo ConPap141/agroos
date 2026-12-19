@@ -29,7 +29,7 @@ import {
 } from '@agroos/shared';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
-import { CurrentActor, CurrentUser, RequirePermission, Tenant } from '../auth/decorators';
+import { CurrentActor, CurrentUser, RequireConfirmedEmail, RequirePermission, Tenant } from '../auth/decorators';
 import type { Actor, AuthUser, TenantContext } from '../auth/types';
 import { ZodApiBody, ZodPipe } from '../common/zod';
 import { DbService } from '../db/db.service';
@@ -153,6 +153,7 @@ export class InvitationsController {
   // Tokens are random, but guessing is still slowed down.
   @Throttle({ default: { limit: () => (process.env.NODE_ENV === 'test' ? 10_000 : 20), ttl: 60_000 } })
   @Post('invitations/accept')
+  @RequireConfirmedEmail()
   @HttpCode(200)
   @ZodApiBody(AcceptInvitationSchema)
   accept(
